@@ -1,0 +1,15 @@
+"""라이브 데모 장면용 스위치. `--demo 이름`으로 켠다. 대본은 demo/ 폴더에 있다.
+
+Rust 판은 같은 실수를 cargo feature(`--features demo-...`)로 켜며, 그쪽은 컴파일 오류가 난다.
+Python은 같은 실수가 그대로 실행된다.
+"""
+
+NAMES = {
+    "double-pay": "장면 1: 알림이 실패하면 같은 승인서로 다시 지급",
+}
+
+ENABLED = set()
+
+
+def enabled(name):
+    return name in ENABLED

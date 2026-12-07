@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+from . import demo
 from .model import Approve, Claim, Escalate, Payment, Reject, review
 from .parse import KINDS, ParseError, parse_line
 
@@ -33,6 +34,11 @@ class Tally:
         self.paid_total += payment.amount
 
 
+def notify(payment: Payment) -> bool:
+    """지급 알림 발송(흉내). 청구번호가 7로 끝나면 실패한 것으로 친다."""
+    return not payment.claim_id.endswith("7")
+
+
 def process_claim(claim: Claim, tally: Tally):
     # Python 3.10부터 있는 match 문. Rust의 match와 모양은 비슷하지만
     # 빠진 경우가 있어도 아무 경고 없이 지나간다.
@@ -40,6 +46,12 @@ def process_claim(claim: Claim, tally: Tally):
         case Approve(approved):
             payment = approved.pay()
             tally.record_payment(payment)
+
+            # [장면 1] 알림이 실패하면 지급을 "다시 시도"하는 실수. --demo double-pay로 켠다.
+            # Python은 아무 오류 없이 실행되고, 총액이 틀어진다.
+            if demo.enabled("double-pay") and not notify(payment):
+                again = approved.pay()  # 같은 승인서로 또 지급
+                tally.record_payment(again)
         case Reject():
             tally.rejected += 1
         case Escalate():

@@ -6,3 +6,7 @@ edition = "2021"
 [dependencies]
 # TUI. 기본 기능을 끄고 crossterm 백엔드만 켜서 의존 crate 수를 줄인다.
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+
+[features]
+# 라이브 데모 장면용 스위치. 켜면 일부러 컴파일 오류가 난다. 대본은 demo/ 폴더에 있다.
+demo-double-pay = [] # 장면 1: 같은 승인서로 두 번 지급

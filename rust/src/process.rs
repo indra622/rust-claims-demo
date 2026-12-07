@@ -56,6 +56,12 @@ impl Tally {
     }
 }
 
+/// 지급 알림 발송(흉내). 청구번호가 7로 끝나면 실패한 것으로 친다.
+/// 장면 1에서 "알림 실패 -> 재시도" 실수를 재현하는 데 쓴다.
+pub fn notify(payment: &Payment) -> bool {
+    !payment.claim_id.ends_with('7')
+}
+
 /// 청구 한 건을 심사하고 결과를 집계표에 적는다.
 /// `claim`을 값으로 받으므로 이 함수가 청구서의 주인이 된다.
 pub fn process_claim(claim: Claim, tally: &mut Tally) {
@@ -63,6 +69,14 @@ pub fn process_claim(claim: Claim, tally: &mut Tally) {
         Verdict::Approve(approved) => {
             let payment = approved.pay(); // approved는 여기서 소비된다
             tally.record_payment(&payment);
+
+            // [장면 1] 알림이 실패하면 지급을 "다시 시도"하는 실수.
+            // `cargo build --features demo-double-pay`로 켠다. 컴파일 오류 E0382가 나야 정상이다.
+            #[cfg(feature = "demo-double-pay")]
+            if !notify(&payment) {
+                let again = approved.pay(); // 같은 승인서로 또 지급
+                tally.record_payment(&again);
+            }
         }
         Verdict::Reject(_claim) => tally.rejected += 1,
         Verdict::Escalate(_claim) => tally.review += 1,

@@ -9,15 +9,16 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from claims import comma  # noqa: E402
+from claims import comma, demo  # noqa: E402
 from claims.measure import max_rss_bytes  # noqa: E402
 from claims.parallel import run_parallel  # noqa: E402
 from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
 
-USAGE = """사용법: python3 -I python/app.py <run|bench|tutorial> <csv> [--threads N] [--guide]
+USAGE = """사용법: python3 -I python/app.py <run|bench|tutorial> <csv> [--threads N] [--guide] [--demo 이름]
   run       대시보드 (--guide를 붙이면 tutorial과 같음)
   bench     화면 없이 결과와 측정값만 출력
-  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌"""
+  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌
+  --demo    라이브 데모 장면 켜기 (demo/ 대본 참고)"""
 
 
 def parse_args(raw):
@@ -30,6 +31,11 @@ def parse_args(raw):
             if not (value.isascii() and value.isdigit() and int(value) >= 1):
                 raise ValueError(f"--threads 값이 1 이상 정수가 아님: {value}")
             threads = int(value)
+            i += 2
+        elif raw[i] == "--demo":
+            if i + 1 >= len(raw) or raw[i + 1] not in demo.NAMES:
+                raise ValueError(f"--demo 다음에 이름이 필요함: {', '.join(demo.NAMES)}")
+            demo.ENABLED.add(raw[i + 1])
             i += 2
         elif raw[i] == "--guide":
             guide = True
@@ -59,6 +65,8 @@ def bench(args):
     total_s = time.perf_counter() - t0
 
     print(f"구현: Python | 스레드 {args['threads']}개 | 파일 {args['path']}")
+    for name in sorted(demo.ENABLED):
+        print(f"데모 켜짐: {demo.NAMES[name]}")
     print_tally(result.tally)
     print(f"스레드별 줄 수: {' / '.join(comma(n) for n in result.per_thread)}")
     print_timing("python", args["threads"], result.tally.lines, read_s, process_s, total_s, max_rss_bytes())
