@@ -1,4 +1,6 @@
-"""터미널 대시보드(run)와 튜토리얼 모드(tutorial). 표준 라이브러리 curses만 쓴다. (06장)
+"""터미널 대시보드(run)와 튜토리얼(t 키, 또는 tutorial 명령). 표준 라이브러리 curses만 쓴다.
+
+튜토리얼 화면 배치는 tutorial_view.py가 계산하고, 내용은 tutorial.py와 concepts/steps.txt에 있다.
 
 화면을 그리는 스레드(이 파일의 반복문)와 일하는 스레드(run_parallel)는 따로 돈다.
 둘은 Progress 객체 하나를 함께 본다. Python에서는 아무 객체나 여러 스레드가 함께 쓸 수 있고,
@@ -12,10 +14,10 @@ import time
 import unicodedata
 
 from . import comma
-from .guide import INTRO, OUTRO, STEPS
-from .model import Approve, Escalate, Reject, review
+from . import tutorial_view as tv
+from .guide import DASH_DONE, DASH_READING, DASH_RUNNING
 from .parallel import Progress, run_parallel
-from .parse import KIND_NAMES, KINDS, ParseError, data_lines, parse_line, read_text
+from .parse import data_lines, read_text
 
 # 색 번호
 CYAN, GREEN, YELLOW, MAGENTA, RED, BLUE, GRAY, TITLE, BAR = range(1, 10)
@@ -56,22 +58,23 @@ def wrap(text, cols):
 class Job:
     """뒤에서 도는 처리 작업 하나."""
 
-    def __init__(self, path, text, threads):
+    def __init__(self, path, threads):
         self.progress = Progress(threads)
         self.started = time.perf_counter()
         self.output = None  # ("ok", ParallelResult, 초) 또는 ("err", 메시지)
         self.finished_after = None
-        self.thread = threading.Thread(target=self._work, args=(path, text, threads), daemon=True)
+        self.thread = threading.Thread(target=self._work, args=(path, threads), daemon=True)
         self.thread.start()
 
-    def _work(self, path, text, threads):
+    def _work(self, path, threads):
+        # [튜토리얼 08 시작]
         try:
-            if text is None:
-                text = read_text(path)
-            lines = data_lines(text)
+            text = read_text(path)
+            lines = data_lines(text)  # 새 문자열 목록. text를 지워도 lines는 그대로 쓸 수 있다
             t0 = time.perf_counter()
             result = run_parallel(lines, threads, self.progress)
             self.output = ("ok", result, time.perf_counter() - t0)
+        # [튜토리얼 08 끝]
         except OSError as e:
             self.output = ("err", f"{path}: {e}")
         self.finished_after = time.perf_counter() - self.started
@@ -90,182 +93,101 @@ class App:
         self.mode = mode  # "run" 또는 "tutorial"
         self.path = path
         self.threads = threads
-        self.step = 0  # 0 = 시작 화면, 1..5 = 단계, 6 = 끝
-        self.text = None
+        self.step = 0  # 0 = 목차, 1..14 = 개념 단계
+        self.show_try = False  # x를 눌러 "직접 해 보기"를 보고 있는지
+        self.digit = None  # (방금 누른 숫자, 시각). 1초 안에 숫자를 더 누르면 10~14단계로
         self.job = None
-        self.work_title = "작업 내용"
-        self.work_lines = []
         self.saved_job = None  # 대시보드에서 t로 튜토리얼에 들어갈 때 맡겨 둔 대시보드 작업
         self.quit = False
 
     # ---- 키 입력 ---------------------------------------------------------
     def on_key(self, ch):
-        # q는 어디서나 끝내기. Esc(27)는 튜토리얼 중이면 대시보드로, 아니면 끝내기.
+        # q는 어디서나 끝내기.
         if ch == ord("q"):
             self.quit = True
             return
-        if ch == 27:
-            if self.mode == "tutorial":
-                self.leave_tutorial()
-            else:
-                self.quit = True
+        if self.mode == "tutorial":
+            self.on_tutorial_key(ch)
             return
-        if ch == ord("t"):
-            if self.mode == "run":
-                self.enter_tutorial()
+        if ch == 27:  # 대시보드에서 Esc는 끝내기
+            self.quit = True
+        elif ch == ord("t"):
+            self.enter_tutorial()
+        elif ch == ord("r") and (self.job is None or self.job.is_done()):
+            self.job = Job(self.path, self.threads)
+
+    def on_tutorial_key(self, ch):
+        """←/→·Enter 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로."""
+        last = len(tv.STEPS)
+        if ch in (27, ord("t")):
+            self.leave_tutorial()
+        elif ch in (10, 13, curses.KEY_ENTER, ord(" "), curses.KEY_RIGHT):
+            if self.step >= last:
+                self.leave_tutorial()  # 마지막 단계 다음은 대시보드
             else:
-                self.leave_tutorial()
-            return
-        job_done = self.job is None or self.job.is_done()
-        if self.mode == "run":
-            if ch == ord("r") and job_done:
-                self.job = Job(self.path, None, self.threads)
-        else:
-            is_next = ch in (10, 13, curses.KEY_ENTER, ord(" "), curses.KEY_RIGHT)
-            if is_next and job_done and self.step < 6:
-                self.step += 1
-                self.enter_step()
+                self.go(self.step + 1)
+        elif ch == curses.KEY_LEFT:
+            self.go(max(0, self.step - 1))
+        elif ch == ord("x") and self.has_try():
+            self.show_try = not self.show_try
+        elif ord("0") <= ch <= ord("9"):
+            self.on_digit(ch - ord("0"))
+
+    def go(self, step):
+        self.step = step
+        self.show_try = False
+
+    def has_try(self):
+        """지금 단계에 "직접 해 보기"가 있는지. 없으면 x를 숨긴다."""
+        return 1 <= self.step <= len(tv.STEPS) and tv.STEPS[self.step - 1].python_mistake is not None
+
+    def on_digit(self, d):
+        """1~9는 바로 그 단계로. 1을 누르고 1초 안에 0~4를 누르면 10~14단계로."""
+        last = len(tv.STEPS)
+        if self.digit is not None:
+            first, at = self.digit
+            self.digit = None
+            n = first * 10 + d
+            if time.monotonic() - at < 1.0 and 10 <= n <= last:
+                self.go(n)
+                return
+        if 1 <= d <= min(9, last):
+            self.go(d)
+        if d * 10 <= last:
+            self.digit = (d, time.monotonic())
 
     def enter_tutorial(self):
-        """대시보드에서 튜토리얼로. 대시보드 작업은 맡겨 두고 시작 화면(0단계)부터 연다."""
+        """대시보드에서 튜토리얼로. 대시보드 작업은 맡겨 두고(뒤에서 계속 돈다) 목차부터 연다."""
         self.saved_job, self.job = self.job, None
         self.mode = "tutorial"
-        self.step = 0
-        self.text = None
-        self.work_title = "작업 내용"
-        self.work_lines = []
+        self.go(0)
 
     def leave_tutorial(self):
         """튜토리얼에서 대시보드로. 맡겨 둔 작업을 되찾고, 없으면(tutorial 명령으로 시작한 경우) 새로 돌린다."""
         self.job, self.saved_job = self.saved_job, None
         if self.job is None:
-            self.job = Job(self.path, None, self.threads)
+            self.job = Job(self.path, self.threads)
         self.mode = "run"
-        self.text = None
-        self.work_title = "최근 오류"
-        self.work_lines = []
-
-    # ---- 튜토리얼 단계: 들어갈 때 그 기능을 실제로 실행한다 ------------------
-    def enter_step(self):
-        if self.step == 1:
-            self.step_read()
-        elif self.step == 2:
-            self.step_transitions()
-        elif self.step == 3:
-            self.step_errors()
-        elif self.step == 4:
-            self.work_title = "최근 오류 (처리 중에 들어오는 대로)"
-            self.work_lines = []
-            self.job = Job(self.path, self.text, self.threads)
-        elif self.step == 5:
-            self.step_summary()
-        else:
-            self.work_title = "끝"
-            self.work_lines = ["t나 Esc를 누르면 대시보드로 돌아갑니다. q를 누르면 끝납니다."]
-
-    def step_read(self):
-        self.work_title = "1. 데이터 읽기: 결과"
-        t0 = time.perf_counter()
-        try:
-            text = read_text(self.path)
-        except OSError as e:
-            self.work_lines = [f"읽기 실패: {e}", "q로 끝내고 경로를 확인하세요."]
-            return
-        lines = data_lines(text)
-        secs = time.perf_counter() - t0
-        size = len(text.encode("utf-8"))
-        self.work_lines = [
-            f"파일: {self.path} ({comma(size)} 바이트)",
-            f"데이터 줄: {comma(len(lines))}개 (머리줄 제외), 읽고 나누는 데 {secs:.3f}초",
-            "앞쪽 세 줄:",
-        ] + [f"  {line}" for line in lines[:3]]
-        self.text = text
-
-    def step_transitions(self):
-        self.work_title = "2. 상태 전이: 앞쪽 청구 몇 건"
-        self.work_lines = []
-        if self.text is None:
-            return
-        paid = rejected = escalated = 0
-        for line in data_lines(self.text):
-            try:
-                claim = parse_line(line)
-            except ParseError:
-                continue
-            label = f"{claim.claim_id} {claim.product.value} {comma(claim.amount)}원 서류 {claim.docs.value}"
-            want, outcome = False, ""
-            match review(claim):
-                case Approve(approved):
-                    payment = approved.pay()
-                    paid += 1
-                    want, outcome = paid <= 3, f"지급 (영수증 {comma(payment.amount)}원)"
-                case Reject():
-                    rejected += 1
-                    want, outcome = rejected <= 2, "반려 (서류 누락)"
-                case Escalate():
-                    escalated += 1
-                    want, outcome = escalated <= 2, "정밀 심사 (기준 금액 초과)"
-            if want:
-                self.work_lines.append(f"{label}  -> 심사 -> {outcome}")
-            if paid >= 3 and rejected >= 2 and escalated >= 2:
-                break
-
-    def step_errors(self):
-        self.work_title = "3. 오류 처리: 깨진 줄"
-        self.work_lines = []
-        if self.text is None:
-            return
-        lines = data_lines(self.text)
-        kinds = [0] * KINDS
-        first = []
-        for i, line in enumerate(lines):
-            try:
-                parse_line(line)
-            except ParseError as e:
-                kinds[e.kind] += 1
-                if len(first) < 5:
-                    first.append(f"  {i + 2}번 줄: {e.message}")
-        by_kind = ", ".join(f"{KIND_NAMES[k]} {comma(n)}" for k, n in enumerate(kinds))
-        self.work_lines = [
-            f"깨진 줄 {comma(sum(kinds))}개 / 전체 {comma(len(lines))}줄",
-            f"종류별: {by_kind}",
-            "처음 다섯 개:",
-        ] + first
-
-    def step_summary(self):
-        self.work_title = "5. 집계: 최종 결과"
-        if self.job is None or self.job.output is None or self.job.output[0] != "ok":
-            self.work_lines = ["4단계 결과가 없습니다."]
-            return
-        result = self.job.output[1]
-        t = result.tally
-        parts = " + ".join(comma(n) for n in result.per_thread)
-        self.work_lines = [
-            f"스레드별 줄 수: {parts} -> 합계 {comma(t.lines)}",
-            f"지급 {comma(t.paid)} + 반려 {comma(t.rejected)} + 정밀 심사 {comma(t.review)} "
-            f"+ 오류 {comma(t.error_total())} = {comma(t.accounted())}",
-            f"합계 확인: {'맞음' if t.accounted() == t.lines else '안 맞음!'}",
-            f"지급 총액: {comma(t.paid_total)}원",
-            t.result_line(),
-        ]
+        self.show_try = False
 
     def guide(self):
-        if self.mode == "tutorial":
-            if self.step == 0:
-                return INTRO
-            if self.step <= 5:
-                return STEPS[self.step - 1]
-            return OUTRO
         if self.job is not None and self.job.is_done():
-            return STEPS[4]
+            return DASH_DONE
         if self.job is not None and self.job.progress.total_lines > 0:
-            return STEPS[3]
-        return STEPS[0]
+            return DASH_RUNNING
+        return DASH_READING
 
     # ---- 그리기 -----------------------------------------------------------
     def draw(self, scr):
         scr.erase()
         rows, cols = scr.getmaxyx()
+        if self.mode == "tutorial":
+            self.draw_title(scr, 0, cols)
+            for panel in tv.layout(self.step, self.show_try, 1, rows - 2, cols):
+                self.draw_panel(scr, panel)
+            self.draw_help(scr, rows - 1, cols)
+            scr.refresh()
+            return
         guide_h, middle_h, gauge_h = 7, 8, 3
         work_h = max(4, rows - 1 - gauge_h - middle_h - guide_h - 1)
         y = 0
@@ -306,15 +228,34 @@ class App:
         self.put(scr, y + h - 1, x, "└" + "─" * (w - 2) + "┘", attr)
         self.put(scr, y, x + 1, f" {title} ", attr, w - 2)
 
+    def draw_panel(self, scr, p):
+        """tutorial_view가 계산한 칸 하나를 그린다."""
+        colors = self.colors()
+        self.box(scr, p.y, p.x, p.h, p.w, p.title, colors[p.color])
+        for i, row in enumerate(p.rows[: p.h - 2]):
+            x = p.x + 1
+            for text, color in row:
+                self.put(scr, p.y + 1 + i, x, text, colors[color], p.x + p.w - 1 - x)
+                x += tv.width(text)
+
+    def colors(self):
+        return {
+            "": 0,
+            "cyan": curses.color_pair(CYAN),
+            "green": curses.color_pair(GREEN),
+            "yellow": curses.color_pair(YELLOW),
+            "red": curses.color_pair(RED) | curses.A_BOLD,
+            "blue": curses.color_pair(BLUE) | curses.A_BOLD,
+            "gray": curses.color_pair(GRAY) | curses.A_DIM,
+        }
+
     def draw_title(self, scr, y, cols):
         # 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
         if self.mode == "tutorial":
-            if self.step == 0:
-                view = "튜토리얼 시작"
-            elif self.step <= 5:
-                view = f"튜토리얼 {self.step}/5 {STEPS[self.step - 1].title}"
+            if 1 <= self.step <= len(tv.STEPS):
+                view = f"튜토리얼 {self.step}/{len(tv.STEPS)} {tv.STEPS[self.step - 1].title}"
             else:
-                view = "튜토리얼 끝"
+                view = "튜토리얼 목차"
         else:
             view = "대시보드"
         text = f" Python 청구 처리기 [{view}] | {self.path} | 스레드 {self.threads}"
@@ -385,13 +326,11 @@ class App:
             self.put(scr, yy, x + 5 + bar_w, f" {comma(done):>9}", 0, w - 6 - bar_w)
 
     def draw_work(self, scr, y, h, cols):
-        self.box(scr, y, 0, h, cols, self.work_title)
-        showing_job = self.mode == "run" or self.step == 4
-        if self.job is not None and showing_job:
+        self.box(scr, y, 0, h, cols, "최근 오류")
+        lines = []
+        if self.job is not None:
             with self.job.progress.lock:
                 lines = list(self.job.progress.recent)
-        else:
-            lines = self.work_lines
         for i, line in enumerate(lines[: h - 2]):
             self.put(scr, y + 1 + i, 1, line, 0, cols - 2)
 
@@ -421,15 +360,17 @@ class App:
             items.append(("t", "튜토리얼", "튜토리얼"))
             items.append(("q/Esc", "끝내기", "끝"))
         else:
-            if job_done and self.step < 6:
-                items.append(("Enter", "다음 단계", "다음"))
+            if self.has_try():
+                items.append(("x", "코드로 돌아가기" if self.show_try else "직접 해 보기", "코드" if self.show_try else "해 보기"))
+            items.append(("←/→ 또는 Enter", "이전/다음", "이전/다음"))
+            items.append(("1~14", "단계로", "단계"))
             items.append(("t/Esc", "대시보드로", "대시보드"))
             items.append(("q", "끝내기", "끝"))
         return items
 
     def menu_text(self, cols):
         """키 안내 줄을 (글자, 색 이름) 조각 목록으로. 폭이 모자라면 짧은 설명을 쓴다."""
-        busy = not (self.job is None or self.job.is_done())
+        busy = self.mode == "run" and not (self.job is None or self.job.is_done())
         for short in (False, True):
             parts = [(" ", "gray")]
             if busy:
@@ -481,8 +422,7 @@ def run(mode, path, threads):
     locale.setlocale(locale.LC_ALL, "")  # 한글을 제대로 그리려면 필요하다
     app = App(mode, path, threads)
     if mode == "run":
-        app.work_title = "최근 오류"
-        app.job = Job(path, None, threads)
+        app.job = Job(path, threads)
     try:
         curses.wrapper(_main, app)
     except KeyboardInterrupt:

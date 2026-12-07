@@ -1,0 +1,17 @@
+바꾼 곳: rust/src/model.rs:17
+- "실손" => Some(Product::Medical),
++ "실손" => Some(Product::Medicl),
+$ cargo check (에러 1개)
+error[E0599]: no variant, associated function, or constant named `Medicl` found for enum `model::Product` in the current scope
+  --> src/model.rs:17:35
+   |
+ 6 | pub enum Product {
+   | ---------------- variant, associated function, or constant `Medicl` not found for this enum
+...
+17 |             "실손" => Some(Product::Medicl),
+   |                                     ^^^^^^ variant, associated function, or constant not found in `model::Product`
+   |
+help: there is a variant with a similar name
+   |
+17 |             "실손" => Some(Product::Medical),
+   |                                          +

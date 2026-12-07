@@ -25,12 +25,42 @@ class TuiKeyTest(unittest.TestCase):
         b.on_key(ord("q"))
         self.assertTrue(b.quit)
 
+    def test_arrows_digits_and_x(self):
+        import curses
+
+        a = self.app("run")
+        a.on_key(ord("t"))
+        a.on_key(10)  # Enter
+        self.assertEqual(a.step, 1)
+        a.on_key(curses.KEY_RIGHT)
+        a.on_key(curses.KEY_LEFT)
+        self.assertEqual(a.step, 1)
+        a.on_key(ord("x"))
+        self.assertTrue(a.show_try)
+        a.on_key(curses.KEY_RIGHT)  # 단계를 옮기면 코드 화면으로
+        self.assertEqual((a.step, a.show_try), (2, False))
+        a.on_key(ord("7"))
+        self.assertEqual(a.step, 7)
+        a.on_key(ord("1"))
+        a.on_key(ord("2"))  # 1초 안에 1, 2 -> 12단계
+        self.assertEqual(a.step, 12)
+        a.on_key(ord("1"))
+        a.on_key(ord("4"))
+        self.assertEqual(a.step, 14)
+        a.on_key(10)  # 마지막 다음은 대시보드
+        self.assertEqual((a.mode, a.quit), ("run", False))
+
     def test_menu_fits_95_columns(self):
         for mode in ("run", "tutorial"):
-            a = self.app(mode)
-            text = "".join(t for t, _ in a.menu_text(95))
-            self.assertLessEqual(width(text), 94, text)
-            self.assertIn("t", [k[0] for k, _, _ in a.menu_items()])
+            for step in (0, 1, 14):
+                a = self.app(mode)
+                a.step = step
+                text = "".join(t for t, _ in a.menu_text(95))
+                self.assertLessEqual(width(text), 94, text)
+                self.assertIn("t", [k[0] for k, _, _ in a.menu_items()])
+        a = self.app("tutorial")
+        a.step = 3
+        self.assertIn("직접 해 보기", "".join(t for t, _ in a.menu_text(95)))
 
 
 if __name__ == "__main__":

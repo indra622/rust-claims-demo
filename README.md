@@ -2,7 +2,7 @@
 
 Python을 조금 아는 Rust 입문자를 위한 데모입니다. 같은 보험 청구 처리기를 Rust와 Python으로 한 벌씩 만들었습니다. 2주차까지 배운 **소유권과 이동**이 실제 프로그램에서 어떤 실수를 막아 주는지, 그리고 스레드를 늘렸을 때 두 언어가 어떻게 다른지 눈으로 봅니다.
 
-- 기능 하나를 쓸 때마다 안내가 나옵니다: 앱 안의 튜토리얼(대시보드에서 `t`, 안내 패널)과 장별 문서(`tutorial/`).
+- 앱 안의 튜토리얼(대시보드에서 `t`)이 이 앱에 실제로 쓰인 **Rust 개념 14가지**를 한 단계에 하나씩 보여 줍니다. 단계마다 청구 한 건의 실제 값, Rust와 Python 코드 나란히, `x`로 "이 개념을 어기면"(실제 컴파일 오류와 Python 실행 결과). 장별 문서는 `tutorial/`.
 - 라이브 데모 장면 4개는 플래그 하나로 켭니다: 대본은 `demo/`.
 - `sh demo/start.sh` 하나로 발표 화면을 띄웁니다: 왼쪽 앱, 오른쪽 위 bacon(컴파일러 검사), 오른쪽 아래 조작용 셸. 앱에서 `b`를 누르면 hyperfine 속도 측정이 돌고 막대로 그려집니다.
 - 두 구현은 같은 입력에서 집계 결과(상태별 건수, 지급 총액, 오류 종류별 건수)가 **정확히 같습니다**. 금액은 원 단위 정수로만 다룹니다.
@@ -35,7 +35,7 @@ python3 -I python/app.py bench data/claims.csv --threads 4
 | 명령 | 하는 일 |
 |---|---|
 | `run <csv> --threads N` | 대시보드. 진행 막대, 초당 처리 건수, 상태별 건수, 지급 총액, 스레드별 처리량, 최근 오류, 안내 패널 |
-| `tutorial <csv> --threads N` | 기능 하나씩 실행하며 안내 패널에 "지금 일어나는 일 / Rust 개념 / Python과의 차이"를 보여 줌. `run --guide`도 같음. `run` 대시보드에서 `t`를 눌러도 같은 튜토리얼이 열림 |
+| `tutorial <csv> --threads N` | Rust 개념 튜토리얼(14단계)부터 엶. `run --guide`도 같음. `run` 대시보드에서 `t`를 눌러도 같은 튜토리얼이 열림. 튜토리얼은 처리를 실행하지 않는 설명 화면이고, 끝나면 대시보드로 감 |
 | `bench <csv> --threads N` | 화면 없이 결과와 측정값(읽기 시간, 처리 시간, 초당 처리 건수, 최대 메모리)만 출력 |
 | (Rust `run`/`tutorial` 안에서 `b`) | 속도 측정 화면. hyperfine으로 두 구현 x 스레드 1/4/8을 재고 평균, 흔들림 폭, "Rust가 몇 배"를 보여 줌. `Tab`으로 대시보드와 오감 |
 
@@ -46,12 +46,15 @@ python3 -I python/app.py bench data/claims.csv --threads 4
 
   | 키 | 대시보드 | 튜토리얼 |
   |---|---|---|
-  | `t` | 튜토리얼 열기(시작 화면부터) | 대시보드로 돌아가기 |
+  | `t` | 튜토리얼 열기(목차부터) | 대시보드로 돌아가기 |
   | `Esc` | 끝내기 | 대시보드로 돌아가기 |
   | `q` | 끝내기 | 끝내기 |
-  | `Enter`(또는 `Space`, `→`) | | 다음 단계 (4단계는 처리가 끝나야 넘어감) |
+  | `Enter`(또는 `Space`, `→`) | | 다음 단계 (14단계 다음은 대시보드) |
+  | `←` | | 이전 단계 |
+  | `1`~`9` | | 그 단계로 바로. 10~14단계는 두 숫자를 1초 안에 (`1` `2` → 12단계) |
+  | `x` | | 직접 해 보기: 이 개념을 어기면 생기는 일(저장한 실제 `cargo check` 출력과 Python 실행 결과). 다시 누르면 코드로 |
   | `r` | 처리가 끝난 뒤 다시 실행 | |
-  | `b`, `Tab` (Rust 화면만) | 속도 측정, 화면 전환 | 같음 |
+  | `b`, `Tab` (Rust 화면만) | 속도 측정, 화면 전환 | |
 
   튜토리얼에서 대시보드로 돌아오면 원래 대시보드 결과가 그대로 있습니다. `tutorial` 명령으로 시작했다면 돌아올 때 대시보드 처리를 새로 시작합니다.
 - Rust 화면의 추가 옵션: `--measure-out 폴더`(측정 결과 JSON, 기본은 임시 폴더 아래 `claims-measure`), `--bacon-file 파일`(기본 `rust/.bacon-locations`), `--python-app 파일`(기본 `python/app.py`). 기본값은 저장소 맨 위 폴더에서 실행한다고 보고 정했습니다.
@@ -113,15 +116,15 @@ bacon은 폴더를 감시하다가 파일이 바뀌면 `cargo check`를 다시 �
 
 - 기본 작업은 `check`(`cargo check`). bacon 칸에서 `?`를 누르면 단축키가 나옵니다.
 - 검사가 끝날 때마다 에러 위치를 `rust/.bacon-locations`에 내보냅니다(bacon 3.26의 `[exports.locations]`). 에러가 없으면 빈 파일입니다. 한 줄에 "항목 번호, 종류, 경로, 줄, 칸, 메시지, 문맥"을 탭으로 나눠 씁니다. 내보내기 형식에는 에러 코드 칸이 없어서, 앱은 문맥 끝의 `rustc --explain E0382` 문장에서 코드를 찾습니다.
-- 앱의 "컴파일러 상태" 칸은 이 파일을 읽어 `에러 0개, 경고 0개 (3초 전 검사). 컴파일 통과.` 또는 `error E0382 src/process.rs:72:25 use of moved value: ...`처럼 보여 줍니다. bacon이 꺼져 있으면(`rust/.bacon.socket`에 접속이 안 되면) "bacon 꺼짐, 마지막 검사 결과"라고 붙입니다.
+- 앱의 "컴파일러 상태" 칸은 이 파일을 읽어 `에러 0개, 경고 0개 (3초 전 검사). 컴파일 통과.` 또는 `error E0382 src/process.rs:78:25 use of moved value: ...`처럼 보여 줍니다. bacon이 꺼져 있으면(`rust/.bacon.socket`에 접속이 안 되면) "bacon 꺼짐, 마지막 검사 결과"라고 붙입니다.
 - `listen = true`로 `bacon --send rerun`(지금 다시 검사)을 받습니다.
 
 장면 1, 2, 4는 **주석 한 줄**로 켜고 끕니다. 각 줄 끝에 `[장면 N] 이 줄의 주석을 풀면` 표시가 있습니다.
 
 | 장면 | 줄 (최신 `main`) | 켜면 |
 |---|---|---|
-| 1 이중 지급 | `rust/src/process.rs` 72번 줄 | E0382 한 곳 |
-| 2 보류 상태 | `rust/src/model.rs` 113번 줄 | E0004 두 곳 (`process.rs`, `tui.rs`) |
+| 1 이중 지급 | `rust/src/process.rs` 78번 줄 | E0382 한 곳 |
+| 2 보류 상태 | `rust/src/model.rs` 119번 줄 | E0004 두 곳 (`process.rs`, `tutorial.rs`) |
 | 4 데이터 경쟁 | `rust/src/lib.rs` 13번 줄 | E0499 한 곳 (`race_demo.rs`) |
 
 ```sh
@@ -140,7 +143,7 @@ python3 -I demo/toggle.py status   # 세 줄의 상태
 |---|---|---|---|
 | 0 | (시작 전) `sh demo/start.sh`로 발표 화면 띄우기 | | tmux, bacon, hyperfine |
 | 1 | 소개: 규칙 4줄, 두 구현이 같은 결과를 낸다는 것(`RESULT` 줄 비교) | 3분 | `data/claims.csv`, Rust 빌드 |
-| 2 | 발표 화면 왼쪽 앱에서 `t`로 튜토리얼을 열고 `Enter`로 5단계를 넘기며 설명, `t`(또는 `Esc`)로 대시보드로. 같은 단계를 Python 판에서 `t`로 한 번 보여 줌 | 8분 | 조작용 셸에서 Python `run` |
+| 2 | 발표 화면 왼쪽 앱에서 `t`로 튜토리얼(Rust 개념 14단계)을 열고 `→`로 넘기며 설명. 소유권 단계(4, 5, 6)에서 `x`로 컴파일 오류를 보여 줌. 시간이 모자라면 숫자 키로 건너뜀. `t`(또는 `Esc`)로 대시보드로. Python 판도 `t`로 같은 목록을 한 번 보여 줌 | 8분 | 조작용 셸에서 Python `run` |
 | 3 | 장면 1: 이중 지급 | 4분 | [대본](demo/scene-1-double-pay.md) |
 | 4 | 장면 2: "보류" 상태 추가 | 4분 | [대본](demo/scene-2-hold-state.md) |
 | 5 | 장면 3: 스레드 1/4/8 비교 (앱에서 `b`, hyperfine 약 30초) | 4분 | [대본](demo/scene-3-parallel.md) |
@@ -153,32 +156,45 @@ python3 -I demo/toggle.py status   # 세 줄의 상태
 
 | 장면 | 태그 | Rust (컴파일 오류가 나야 정상) | Python (조용히 실행됨) | 관련 장 |
 |---|---|---|---|---|
-| 1 이중 지급 | `scene-1` | `cargo build --release --features demo-double-pay` → E0382 | `bench ... --demo double-pay` | 03 |
-| 2 보류 상태 | `scene-2` | `cargo build --release --features demo-hold` → E0004 두 곳 | `bench ... --demo hold` | 04 |
-| 3 병렬 처리 | `scene-3` | `sh demo/run-scene-3.sh data/claims.csv rust/target/release/claims` | (같은 스크립트) | 05, 07 |
-| 4 데이터 경쟁 | `scene-4` | `cargo build --release --features demo-race` → E0499 | `bench ... --demo race` (비교: `--demo race-plain`) | 05, 06 |
+| 1 이중 지급 | `scene-1` | `cargo build --release --features demo-double-pay` → E0382 | `bench ... --demo double-pay` | 04 |
+| 2 보류 상태 | `scene-2` | `cargo build --release --features demo-hold` → E0004 두 곳 | `bench ... --demo hold` | 03 |
+| 3 병렬 처리 | `scene-3` | `sh demo/run-scene-3.sh data/claims.csv rust/target/release/claims` | (같은 스크립트) | 12, [측정 문서](docs/measure.md) |
+| 4 데이터 경쟁 | `scene-4` | `cargo build --release --features demo-race` → E0499 | `bench ... --demo race` (비교: `--demo race-plain`) | 06, 12 |
 
 장면을 본 뒤에는 플래그 없이 `cargo build --release`를 다시 실행해 두세요. 발표 화면에서는 플래그 대신 위 "발표 화면" 절의 주석 한 줄 토글(`demo/toggle.py`)을 쓰면 bacon 칸과 앱에 바로 보입니다.
 
-## 튜토리얼 목차
+## 튜토리얼 목차 (Rust 개념 14단계, 후속 03)
 
-장마다 기능 하나를 더합니다. 그 장이 끝난 상태에 태그를 달았습니다. `git checkout step-03`처럼 이동해 그 시점의 코드를 볼 수 있습니다. 문서는 최신 `main`의 것이 가장 정확합니다.
+단계 하나가 Rust 개념 하나입니다. 앱(`t`)과 장별 문서가 같은 순서입니다. "스터디 범위"는 스터디 2주차(소유권과 이동, Copy/Clone, 함수와 소유권, 빌림 맛보기)까지 배운 것인지 표시합니다. 각 장에는 그 개념이 걸리는 앱 코드, 청구 `CLM00000009` 한 건의 실제 값, Rust와 Python 코드, 직접 해 보기(실제 컴파일 오류와 Python 실행 결과)가 있습니다.
 
-| 장 | 태그 | 문서 | 더하는 기능 | Rust 개념 |
+| 장 | 문서 | 스터디 범위 | 앱에서 걸리는 곳 | 직접 해 보기 (`x`) |
 |---|---|---|---|---|
-| 01 | `step-01` | [데이터 모델과 enum](tutorial/01-data-model-enum.md) | 청구 타입, 데이터 생성기 | enum, struct, Copy와 이동 |
-| 02 | `step-02` | [CSV 읽기와 Result](tutorial/02-csv-result.md) | 파일 읽기, 깨진 줄 분류 | `Result`, `?`, `&str` 빌림 |
-| 03 | `step-03` | [소유권으로 상태 전이](tutorial/03-ownership-state.md) | 심사와 지급 | `review(self)`, `pay(self)`, 비공개 필드 |
-| 04 | `step-04` | [match와 상태 추가](tutorial/04-match-new-state.md) | 정밀 심사, 합계 확인 | 빠짐없는 `match`(E0004) |
-| 05 | `step-05` | [스레드와 Send/Sync](tutorial/05-threads-send-sync.md) | `--threads N` | `thread::scope`, `move`, `Send`, `Sync` |
-| 06 | `step-06` | [TUI 대시보드와 안내 패널](tutorial/06-tui-dashboard.md) | `run`, `tutorial` (후속 02: 대시보드에서 `t`) | `Arc`, `Mutex`, `AtomicU64` |
-| 07 | `step-07` | [측정](tutorial/07-measure.md) | `bench` 측정값, 반복 측정 | `Instant`, `unsafe` 한 곳(`getrusage`) |
+| 01 | [변수와 타입](tutorial/01-variables-types.md) | 2주차까지 배운 것 | `parallel.rs` 스레드 결과 합치기 | `mut` 빼기 → E0596 |
+| 02 | [구조체와 enum](tutorial/02-struct-enum.md) | 미리보기 | `model.rs` `Claim`, `Docs` | enum 이름 오타 → E0599 |
+| 03 | [match와 빠짐없는 처리](tutorial/03-match.md) | 미리보기 | `process.rs` `process_claim` | "보류" 상태 추가(장면 2) → E0004 |
+| 04 | [소유권과 이동](tutorial/04-ownership-move.md) | 2주차까지 배운 것 | `model.rs` `pay(self)` | 같은 승인서로 두 번 지급(장면 1) → E0382 |
+| 05 | [Copy와 Clone](tutorial/05-copy-clone.md) | 2주차까지 배운 것 | `parallel.rs` 묶음 처리의 `cloned()` | `cloned()` 빼기 → E0382 |
+| 06 | [빌림: &와 &mut](tutorial/06-borrowing.md) | 2주차 일부 + 미리보기 | `process.rs` `Tally::merge` | 자기 자신과 합치기 → E0502 |
+| 07 | [슬라이스 &str](tutorial/07-str-slice.md) | 미리보기 | `parse.rs` `parse_line` | 조각을 `String` 칸에 → E0308 |
+| 08 | [수명(lifetime) 맛보기](tutorial/08-lifetime.md) | 미리보기 | `tui.rs` `Job::spawn`, `parse.rs` `data_lines` | 줄 목록을 쓰는 중에 원문 버리기 → E0505 |
+| 09 | [Option, Result와 ?](tutorial/09-option-result.md) | 미리보기 | `parse.rs` `parse_line` | `Result`를 확인 없이 꺼내기 → E0308 |
+| 10 | [트레이트와 제네릭](tutorial/10-trait-generic.md) | 미리보기 | `parse.rs` `Display`, `parallel.rs` `keep_last<T>` | `Display` 없는 값을 `{}`로 → E0277 |
+| 11 | [반복자와 클로저](tutorial/11-iterator-closure.md) | 미리보기 | `process.rs` `Tally::result_line` | `collect` 타입 빼기 → E0282 |
+| 12 | [스레드 안전: Send와 Sync](tutorial/12-send-sync.md) | 미리보기 | `parallel.rs` `thread::scope` | 잠금 없이 같은 총액 고치기(장면 4) → E0499 |
+| 13 | [Drop: 범위를 벗어나면 정리](tutorial/13-drop.md) | 2주차 일부 + 미리보기 | `tui.rs` `TerminalGuard`, `parallel.rs` 잠금 | 잠금을 일찍 `drop` → E0382 |
+| 14 | [모듈과 공개 범위, 테스트](tutorial/14-module-test.md) | 미리보기 | `model.rs` `ApprovedClaim` 비공개 칸 | 심사 없이 승인서 만들기 → E0451 |
 
-각 장에는 Python 대응 코드와 비교, "직접 해 볼 것"이 있습니다. 문서에 붙인 컴파일 오류는 모두 이 컴퓨터(rustc 1.96.1)에서 실제로 나온 출력입니다.
+- 단계 내용(제목, 설명, 직접 해 보기)은 `concepts/steps.txt` 한 파일에 있고 두 앱이 같이 읽습니다.
+- 화면과 문서의 코드는 소스의 `[튜토리얼 NN 시작]`~`[튜토리얼 NN 끝]` 표시 구간을 그대로 가져옵니다(Rust 앱은 빌드할 때 `include_str!`로 넣음). 소스를 고치면 화면 코드도 같이 바뀌고, 문서는 `python3 -I tools/tutorial_docs.py`로 다시 채웁니다. 테스트가 줄 번호와 문서가 어긋나지 않았는지 확인합니다.
+- 직접 해 보기의 출력은 미리 실제로 실행해 `concepts/tryit/`에 저장한 것입니다. `python3 -I tools/check_tryit.py`가 저장소를 임시 폴더에 복사해 같은 실수를 다시 넣고 `cargo check`와 Python을 실제로 돌려, 에러 코드와 위치가 지금도 같은지 확인합니다.
+- 장별 태그는 따로 달지 않았습니다. 14단계는 완성된 앱의 서로 다른 곳을 보는 것이라 "그 장까지의 코드" 상태가 따로 없기 때문입니다. 후속 03 전체가 태그 `followup-03` 하나입니다.
+- **이전 판(실행 순서 기준 7장: 데이터 모델, CSV, 상태 전이, match, 스레드, TUI, 측정)은 태그 `step-01`~`step-07`과 `followup-02`에 있습니다.** 그중 TUI와 측정 장은 [docs/dashboard.md](docs/dashboard.md), [docs/measure.md](docs/measure.md)로 옮겨 두었습니다.
+
+문서에 붙인 컴파일 오류는 모두 이 컴퓨터(rustc 1.96.1)에서 실제로 나온 출력입니다.
 
 ## 측정 요약
 
-이 컴퓨터에서 잰 값입니다. 자세한 표와 조건은 [07장](tutorial/07-measure.md)에 있습니다.
+이 컴퓨터에서 잰 값입니다. 자세한 표와 조건은 [측정 문서](docs/measure.md)에 있습니다.
 
 - 조건: Mac mini(Apple M4, 성능 코어 4 + 효율 코어 6), 메모리 24GB, macOS 26.6.2, rustc 1.96.1 `--release`, Python 3.14.6(GIL 있는 일반 빌드), 시드 42의 100만 줄, 같은 조건 5번 실행의 중앙값, 2026-12-07
 - 처리 시간(파일 읽기 제외): Rust 1스레드 0.134초, 8스레드 0.029초(4.58배). Python 1스레드 1.170초, 8스레드 1.149초(1.02배)
@@ -199,7 +215,7 @@ python3 -I tools/measure.py --csv data/claims.csv --rust-bin rust/target/release
 - 조건: 위와 같은 기계와 입력, hyperfine 2.0.0 `--warmup 1 --runs 5`, 2026-12-07. 앱에서 `b`로 잼(앱과 bacon은 대기 중). 프로세스 시작부터 끝까지의 벽시계 시간입니다.
 - 평균(± 표준편차): Rust 1스레드 0.178초(±0.001), 8스레드 0.082초(±0.004). Python 1스레드 1.402초(±0.010), 8스레드 1.362초(±0.016)
 - 같은 스레드 수끼리 Rust가 7.9배(1), 14.8배(4), 16.5배(8) 빨랐습니다. 같은 날 한 번 더 재면 7.6 / 15.4 / 19.6배였습니다. 배수는 실행마다 꽤 흔들립니다.
-- Rust 8스레드가 전체 시간으로는 2.16배만 빨라지는 것은 파일 읽기와 프로세스 시작이 스레드로 나뉘지 않기 때문입니다. 자세한 표는 [07장](tutorial/07-measure.md).
+- Rust 8스레드가 전체 시간으로는 2.16배만 빨라지는 것은 파일 읽기와 프로세스 시작이 스레드로 나뉘지 않기 때문입니다. 자세한 표는 [측정 문서](docs/measure.md).
 
 ## 테스트
 
@@ -213,9 +229,13 @@ python3 -I -m unittest discover -s python/tests -t python
 | 경로 | 내용 |
 |---|---|
 | `data/gen.py` | 데이터 생성기(시드 고정, `--count`로 건수 지정, 깨진 줄 섞기). 만든 CSV는 저장소에 넣지 않음 |
-| `rust/src/` | `model.rs`(타입, 상태 전이), `parse.rs`, `process.rs`, `parallel.rs`, `tui.rs`, `guide.rs`(안내 문구), `measure.rs`, `race_demo.rs`(장면 4), `bench_runner.rs`(앱 안 hyperfine 측정), `bacon.rs`(bacon 내보내기 읽기) |
+| `rust/src/` | `model.rs`(타입, 상태 전이), `parse.rs`, `process.rs`, `parallel.rs`, `tui.rs`, `guide.rs`(대시보드 안내 문구), `tutorial.rs`(튜토리얼 내용, 따라가기 값), `tutorial_view.rs`(튜토리얼 화면), `measure.rs`, `race_demo.rs`(장면 4), `bench_runner.rs`(앱 안 hyperfine 측정), `bacon.rs`(bacon 내보내기 읽기) |
 | `python/` | `app.py`(진입점), `claims/` 아래 같은 이름의 모듈, `claims/demo.py`(장면 스위치), `claims/race.py`(장면 4), `tests/` |
-| `tutorial/` | 장별 문서 01~07 |
+| `tutorial/` | 튜토리얼 장별 문서 01~14 (Rust 개념) |
+| `concepts/` | 튜토리얼 원본: `steps.txt`(단계 내용), `sample.csv`(데이터 앞 12줄), `tryit/`(직접 해 보기 Python 파일과 저장한 출력), `track-rust.txt` |
+| `docs/` | 대시보드(`dashboard.md`)와 측정(`measure.md`) 문서 (이전 판 06, 07장) |
 | `demo/` | 장면 1~4 대본, `run-scene-3.sh`, `start.sh`(발표 화면), `stop.sh`(발표 화면 닫기), `panel-help.sh`(조작 칸 안내), `toggle.py`(장면 줄 토글) |
 | `rust/bacon.toml` | bacon 설정(`check` 작업, 위치 내보내기, `listen`) |
 | `tools/measure.py` | 반복 측정과 결과 일치 확인 |
+| `tools/check_tryit.py` | 튜토리얼 직접 해 보기 출력이 지금 코드에서도 나오는지 확인(`--update`로 다시 저장) |
+| `tools/tutorial_docs.py` | 튜토리얼 문서의 자동 칸(코드, 값, 출력)을 다시 채움(`--check`로 확인만) |

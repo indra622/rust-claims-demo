@@ -1,0 +1,19 @@
+바꾼 곳: rust/src/process.rs:105
+- tally.lines += 1;
++ tally.lines += 1;
++ let claim: Claim = parse_line(line); // Result를 확인하지 않고 꺼내기
+$ cargo check (에러 1개)
+error[E0308]: mismatched types
+   --> src/process.rs:106:28
+    |
+106 |         let claim: Claim = parse_line(line); // Result를 확인하지 않고 꺼내기
+    |                    -----   ^^^^^^^^^^^^^^^^ expected `Claim`, found `Result<Claim, ParseError>`
+    |                    |
+    |                    expected due to this
+    |
+    = note: expected struct `Claim`
+                 found enum `Result<Claim, ParseError>`
+help: consider using `Result::expect` to unwrap the `Result<Claim, ParseError>` value, panicking if the value is a `Result::Err`
+    |
+106 |         let claim: Claim = parse_line(line).expect("REASON"); // Result를 확인하지 않고 꺼내기
+    |                                            +++++++++++++++++

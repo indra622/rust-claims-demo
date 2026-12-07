@@ -1,0 +1,22 @@
+바꾼 곳: rust/src/parallel.rs:77
+- let mut list = self.recent.lock().expect("잠금이 오염됨");
++ let mut list = self.recent.lock().expect("잠금이 오염됨");
++ drop(list); // 잠금을 일찍 풀기
+$ cargo check (에러 1개)
+error[E0382]: borrow of moved value: `list`
+   --> src/parallel.rs:81:20
+    |
+ 77 |             let mut list = self.recent.lock().expect("잠금이 오염됨");
+    |                 -------- move occurs because `list` has type `std::sync::MutexGuard<'_, VecDeque<String>>`, which does not implement the `Copy` trait
+ 78 |             drop(list); // 잠금을 일찍 풀기
+    |                  ---- value moved here
+...
+ 81 |                 if list.len() == KEEP_RECENT {
+    |                    ^^^^ value borrowed here after move
+    |
+    = note: borrow occurs due to deref coercion to `VecDeque<String>`
+note: deref defined here
+   --> /opt/homebrew/Cellar/rust/1.96.1/lib/rustlib/src/rust/library/std/src/sync/poison/mutex.rs:726:5
+    |
+726 |     type Target = T;
+    |     ^^^^^^^^^^^

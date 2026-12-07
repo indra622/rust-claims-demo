@@ -15,6 +15,7 @@ pub struct Tally {
 }
 
 impl Tally {
+    // [튜토리얼 11 시작]
     pub fn error_total(&self) -> u64 {
         self.errors.iter().sum()
     }
@@ -27,6 +28,7 @@ impl Tally {
     /// 두 구현을 비교하기 위한 한 줄 요약. 이 줄이 같으면 집계 결과가 같다.
     pub fn result_line(&self) -> String {
         let errors: Vec<String> = self.errors.iter().map(|n| n.to_string()).collect();
+        // [튜토리얼 11 끝]
         format!(
             "RESULT lines={} paid={} paid_total={} rejected={} review={} errors={}",
             self.lines,
@@ -39,6 +41,7 @@ impl Tally {
     }
 
     /// 다른 집계표를 더한다. 스레드별 결과를 합칠 때 쓴다.
+    // [튜토리얼 06 시작]
     pub fn merge(&mut self, other: &Tally) {
         self.lines += other.lines;
         self.paid += other.paid;
@@ -49,6 +52,7 @@ impl Tally {
             *mine += theirs;
         }
     }
+    // [튜토리얼 06 끝]
 
     pub fn record_payment(&mut self, payment: &Payment) {
         self.paid += 1;
@@ -64,9 +68,11 @@ pub fn notify(payment: &Payment) -> bool {
 
 /// 청구 한 건을 심사하고 결과를 집계표에 적는다.
 /// `claim`을 값으로 받으므로 이 함수가 청구서의 주인이 된다.
+// [튜토리얼 03 시작]
 pub fn process_claim(claim: Claim, tally: &mut Tally) {
     match claim.review() {
         Verdict::Approve(approved) => {
+            // [튜토리얼 03 끝]
             let payment = approved.pay(); // approved는 여기서 소비된다
             tally.record_payment(&payment);
             // let again = approved.pay(); tally.record_payment(&again); // [장면 1] 이 줄의 주석을 풀면 E0382 (같은 승인서로 두 번 지급)
@@ -78,11 +84,13 @@ pub fn process_claim(claim: Claim, tally: &mut Tally) {
                 let again = approved.pay(); // 같은 승인서로 또 지급
                 tally.record_payment(&again);
             }
+            // [튜토리얼 03 시작]
         }
         Verdict::Reject(_claim) => tally.rejected += 1,
         Verdict::Escalate(_claim) => tally.review += 1,
     }
 }
+// [튜토리얼 03 끝]
 
 /// 여러 줄을 차례로 처리한다. `first_line_no`는 lines[0]의 파일 줄 번호다.
 /// 최근 오류 메시지는 `recent`에 최대 `keep`개까지 남긴다.
@@ -103,7 +111,7 @@ pub fn process_lines(
                     recent.remove(0);
                 }
                 if keep > 0 {
-                    recent.push(format!("{}번 줄: {}", first_line_no + i, e.message()));
+                    recent.push(format!("{}번 줄: {}", first_line_no + i, e)); // e의 Display
                 }
             }
         }

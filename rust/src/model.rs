@@ -45,11 +45,13 @@ impl Product {
 
 /// 서류 상태.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// [튜토리얼 02 시작]
 pub enum Docs {
     Complete, // 완료
     Missing,  // 누락
     Pending,  // 보완중 (서류를 더 받는 중)
 }
+// [튜토리얼 02 끝]
 
 impl Docs {
     pub fn from_label(text: &str) -> Option<Docs> {
@@ -74,6 +76,7 @@ impl Docs {
 /// 금액은 원 단위 정수(u64)로 둔다. 부동소수(f64)를 쓰면 합계에 오차가 생길 수 있다.
 /// Clone을 일부러 붙이지 않았다. 청구서는 복사하지 않고 "넘겨주는" 물건이다.
 #[derive(Debug, PartialEq, Eq)]
+// [튜토리얼 02 시작]
 pub struct Claim {
     pub id: String,
     pub product: Product,
@@ -81,17 +84,20 @@ pub struct Claim {
     pub received: String, // 접수일 "YYYY-MM-DD"
     pub docs: Docs,
 }
+// [튜토리얼 02 끝]
 
 // ---------------------------------------------------------------------------
 // 03장: 상태 전이. 접수(Claim) -> 심사(review) -> 승인(ApprovedClaim) -> 지급(Payment)
 // ---------------------------------------------------------------------------
 
+// [튜토리얼 14 시작]
 /// 심사를 통과한 청구. 필드가 비공개(pub 없음)라서 이 모듈 밖에서는
 /// `Claim::review`를 거치지 않고는 만들 수 없다.
 #[derive(Debug)]
 pub struct ApprovedClaim {
     claim: Claim,
 }
+// [튜토리얼 14 끝]
 
 /// 지급 영수증. 지급이 끝났다는 증거다.
 #[derive(Debug, PartialEq, Eq)]
@@ -136,6 +142,7 @@ impl ApprovedClaim {
         &self.claim
     }
 
+    // [튜토리얼 04 시작]
     /// 지급. `self`를 받으므로 승인서가 소비된다.
     /// 같은 승인서로 두 번 지급하려 하면 "이미 이동한 값을 썼다"는 컴파일 오류(E0382)가 난다.
     pub fn pay(self) -> Payment {
@@ -144,6 +151,7 @@ impl ApprovedClaim {
             amount: self.claim.amount,
         }
     }
+    // [튜토리얼 04 끝]
 }
 
 #[cfg(test)]
@@ -176,10 +184,12 @@ mod tests {
         }
     }
 
+    // [튜토리얼 14 시작]
     #[test]
     fn missing_docs_are_rejected() {
         assert!(matches!(claim(1000, Docs::Missing).review(), Verdict::Reject(_)));
     }
+    // [튜토리얼 14 끝]
 
     #[test]
     fn large_amount_goes_to_review() {

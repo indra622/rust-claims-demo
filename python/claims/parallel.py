@@ -44,8 +44,9 @@ class Progress:
     def done(self):
         return sum(self.per_thread)
 
+    # [튜토리얼 13 시작]
     def add(self, index, batch: Tally, recent):
-        with self.lock:
+        with self.lock:  # with 블록을 벗어나면 잠금이 풀린다
             self.per_thread[index] += batch.lines
             self.paid += batch.paid
             self.paid_total += batch.paid_total
@@ -53,8 +54,10 @@ class Progress:
             self.review += batch.review
             self.errors += batch.error_total()
             self.recent.extend(recent)
+    # [튜토리얼 13 끝]
 
 
+# [튜토리얼 06 시작]
 def merge(total: Tally, other: Tally):
     total.lines += other.lines
     total.paid += other.paid
@@ -63,6 +66,7 @@ def merge(total: Tally, other: Tally):
     total.review += other.review
     for i, n in enumerate(other.errors):
         total.errors[i] += n
+# [튜토리얼 06 끝]
 
 
 def run_parallel(lines, threads, progress=None) -> ParallelResult:
@@ -77,24 +81,32 @@ def run_parallel(lines, threads, progress=None) -> ParallelResult:
     def work(index, chunk):
         tally, recent = Tally(), []  # 스레드 전용 집계표
         first_line_no = 2 + index * chunk_size
+        # [튜토리얼 05 시작]
         for start in range(0, len(chunk), BATCH):
             part, part_recent = Tally(), []
             process_lines(chunk[start:start + BATCH], first_line_no + start, part, part_recent, KEEP_RECENT)
             merge(tally, part)
-            recent.extend(part_recent)
+            recent.extend(part_recent)  # 문자열을 복사하지 않고 같은 객체를 함께 가리킨다
             progress.add(index, part, part_recent)
-        results[index] = (tally, recent[-KEEP_RECENT:])  # 자기 칸에만 쓴다
+        # [튜토리얼 05 끝]
+        # [튜토리얼 12 시작]
+        results[index] = (tally, recent[-KEEP_RECENT:])  # 자기 칸에만 쓴다 (사람이 지키는 약속)
+        # [튜토리얼 12 끝]
 
+    # [튜토리얼 12 시작]
     workers = [threading.Thread(target=work, args=(i, c)) for i, c in enumerate(chunks)]
     for w in workers:
         w.start()
     for w in workers:
         w.join()
+    # [튜토리얼 12 끝]
 
+    # [튜토리얼 01 시작]
     out = ParallelResult(Tally())
     for tally, recent in results:
         out.per_thread.append(tally.lines)
         merge(out.tally, tally)
         out.recent.extend(recent)
     out.recent = out.recent[-KEEP_RECENT:]
+    # [튜토리얼 01 끝]
     return out

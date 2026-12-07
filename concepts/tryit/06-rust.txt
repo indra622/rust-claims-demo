@@ -1,0 +1,13 @@
+바꾼 곳: rust/src/parallel.rs:112
+- tally.merge(&part);
++ tally.merge(&tally);
+$ cargo check (에러 1개)
+error[E0502]: cannot borrow `tally` as mutable because it is also borrowed as immutable
+   --> src/parallel.rs:112:21
+    |
+112 |                     tally.merge(&tally);
+    |                     ^^^^^^-----^------^
+    |                     |     |     |
+    |                     |     |     immutable borrow occurs here
+    |                     |     immutable borrow later used by call
+    |                     mutable borrow occurs here

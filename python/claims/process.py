@@ -16,6 +16,7 @@ class Tally:
     review: int = 0  # 04장: 정밀 심사
     errors: list = field(default_factory=lambda: [0] * KINDS)
 
+    # [튜토리얼 11 시작]
     def error_total(self) -> int:
         return sum(self.errors)
 
@@ -28,6 +29,7 @@ class Tally:
         errors = "/".join(str(n) for n in self.errors)
         return (f"RESULT lines={self.lines} paid={self.paid} paid_total={self.paid_total} "
                 f"rejected={self.rejected} review={self.review} errors={errors}")
+    # [튜토리얼 11 끝]
 
     def record_payment(self, payment: Payment):
         self.paid += 1
@@ -42,20 +44,24 @@ def notify(payment: Payment) -> bool:
 def process_claim(claim: Claim, tally: Tally):
     # Python 3.10부터 있는 match 문. Rust의 match와 모양은 비슷하지만
     # 빠진 경우가 있어도 아무 경고 없이 지나간다.
+    # [튜토리얼 03 시작]
     match review(claim):
         case Approve(approved):
             payment = approved.pay()
             tally.record_payment(payment)
+            # [튜토리얼 03 끝]
 
             # [장면 1] 알림이 실패하면 지급을 "다시 시도"하는 실수. --demo double-pay로 켠다.
             # Python은 아무 오류 없이 실행되고, 총액이 틀어진다.
             if demo.enabled("double-pay") and not notify(payment):
                 again = approved.pay()  # 같은 승인서로 또 지급
                 tally.record_payment(again)
+        # [튜토리얼 03 시작]
         case Reject():
             tally.rejected += 1
         case Escalate():
             tally.review += 1
+        # [튜토리얼 03 끝]
 
 
 def process_lines(lines, first_line_no, tally, recent, keep):
@@ -69,6 +75,6 @@ def process_lines(lines, first_line_no, tally, recent, keep):
             if keep > 0:
                 if len(recent) == keep:
                     recent.pop(0)
-                recent.append(f"{first_line_no + i}번 줄: {e.message}")
+                recent.append(f"{first_line_no + i}번 줄: {e}")
             continue
         process_claim(claim, tally)

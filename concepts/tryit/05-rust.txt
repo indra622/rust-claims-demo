@@ -1,0 +1,14 @@
+바꾼 곳: rust/src/parallel.rs:113
+- recent.extend(part_recent.iter().cloned());
++ recent.extend(part_recent);
+$ cargo check (에러 1개)
+error[E0382]: use of moved value: `part_recent`
+   --> src/parallel.rs:114:44
+    |
+109 |                     let mut part_recent = Vec::new();
+    |                         --------------- move occurs because `part_recent` has type `Vec<String>`, which does not implement the `Copy` trait
+...
+113 |                     recent.extend(part_recent);
+    |                                   ----------- value moved here
+114 |                     progress.add(i, &part, part_recent);
+    |                                            ^^^^^^^^^^^ value used here after move

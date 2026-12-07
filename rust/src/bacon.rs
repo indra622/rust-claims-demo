@@ -48,6 +48,7 @@ pub fn read_status(path: &Path) -> CompilerStatus {
 pub fn parse(text: &str) -> Vec<Diag> {
     let mut diags: Vec<Diag> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
+    let mut single_code: Option<String> = None;
     for line in text.lines() {
         let parts: Vec<&str> = line.splitn(7, '\t').collect();
         if parts.len() < 6 {
@@ -59,6 +60,9 @@ pub fn parse(text: &str) -> Vec<Diag> {
         }
         seen.push(idx);
         let context = parts.get(6).copied().unwrap_or("");
+        if context.contains("For more information about this error, try") {
+            single_code = single_code.or_else(|| find_code(context));
+        }
         diags.push(Diag {
             kind: parts[1].to_string(),
             code: find_code(context),
@@ -74,6 +78,13 @@ pub fn parse(text: &str) -> Vec<Diag> {
         if diags[i].code.is_none() {
             let same = diags.iter().find(|d| d.message == diags[i].message && d.code.is_some());
             diags[i].code = same.and_then(|d| d.code.clone());
+        }
+    }
+    // rustc는 에러 코드가 한 종류일 때만 "about this error"(단수)라고 쓴다.
+    // 그때는 메시지가 조금 달라도(`Verdict::Hold(_)`와 `&Verdict::Hold(_)`) 모든 항목이 그 코드다.
+    if let Some(code) = single_code {
+        for d in diags.iter_mut().filter(|d| d.code.is_none()) {
+            d.code = Some(code.clone());
         }
     }
     diags
@@ -112,5 +123,19 @@ mod tests {
         assert_eq!(d[0].code.as_deref(), Some("E0004")); // 같은 메시지의 다른 항목에서 빌림
         assert_eq!(d[1].code.as_deref(), Some("E0004"));
         assert!(parse("").is_empty());
+    }
+
+    #[test]
+    fn single_code_fills_items_with_other_message() {
+        // 후속 03 장면 2: 두 번째 match는 참조를 받아 메시지 앞에 &가 붙는다. bacon 3.26.0 실제 줄을 줄였다.
+        let text = "1\terror\t/x/rust/src/process.rs\t73\t11\tnon-exhaustive patterns: `Verdict::Hold(_)` not covered\t ctx\n\
+                    2\terror\t/x/rust/src/tutorial.rs\t233\t11\tnon-exhaustive patterns: `&Verdict::Hold(_)` not covered\t For more information about this error, try `rustc --explain E0004`.\n";
+        let d = parse(text);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].code.as_deref(), Some("E0004"));
+        assert_eq!(d[1].code.as_deref(), Some("E0004"));
+        // 코드가 여러 종류면("Some errors have detailed explanations") 빌려 오지 않는다.
+        let mixed = text.replace("For more information about this error, try `rustc --explain E0004`.", "Some errors have detailed explanations: E0004, E0308. For more information about an error, try `rustc --explain E0004`.");
+        assert_eq!(parse(&mixed)[0].code, None);
     }
 }

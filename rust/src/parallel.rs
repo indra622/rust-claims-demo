@@ -19,6 +19,14 @@ pub const KEEP_RECENT: usize = 5;
 /// 진행 상황을 몇 줄마다 공유할지.
 const BATCH: usize = 8192;
 
+// [튜토리얼 10 시작]
+/// 목록의 끝 n개만 남긴다. `<T>`: 원소 타입은 부르는 쪽이 정한다(제네릭). 여기서는 String 목록에 쓴다.
+pub fn keep_last<T>(items: &mut Vec<T>, n: usize) {
+    let skip = items.len().saturating_sub(n);
+    items.drain(..skip);
+}
+// [튜토리얼 10 끝]
+
 pub struct ParallelResult {
     pub tally: Tally,         // 모든 스레드를 합친 집계표
     pub per_thread: Vec<u64>, // 스레드별 처리한 줄 수
@@ -64,8 +72,10 @@ impl Progress {
         self.review.fetch_add(batch.review, Ordering::Relaxed);
         self.errors.fetch_add(batch.error_total(), Ordering::Relaxed);
         if !recent.is_empty() {
+            // [튜토리얼 13 시작]
             // lock()은 잠금을 얻을 때까지 기다린다. 잠금은 `list`가 사라질 때(이 블록 끝) 자동으로 풀린다.
             let mut list = self.recent.lock().expect("잠금이 오염됨");
+            // [튜토리얼 13 끝]
             for line in recent {
                 if list.len() == KEEP_RECENT {
                     list.pop_front();
@@ -83,14 +93,17 @@ pub fn run_parallel(lines: &[&str], threads: usize, progress: &Progress) -> Para
 
     // thread::scope: 이 블록이 끝나기 전에 안에서 만든 스레드가 모두 끝난다고 보장한다.
     // 그래서 스레드가 `lines`와 `progress`(빌린 값)를 안전하게 쓸 수 있다.
+    // [튜토리얼 12 시작]
     let results: Vec<(Tally, Vec<String>)> = thread::scope(|s| {
         let mut handles = Vec::new();
         for (i, chunk) in lines.chunks(chunk_size).enumerate() {
+            // [튜토리얼 12 끝]
             let first_line_no = 2 + i * chunk_size; // 머리줄 다음이 2번 줄
             // move: chunk, first_line_no, progress(빌림)를 이 스레드로 넘긴다.
             handles.push(s.spawn(move || {
                 let mut tally = Tally::default(); // 스레드 전용 집계표: 공유하지 않는다
                 let mut recent = Vec::new();
+                // [튜토리얼 05 시작]
                 for (b, batch) in chunk.chunks(BATCH).enumerate() {
                     let mut part = Tally::default();
                     let mut part_recent = Vec::new();
@@ -100,8 +113,9 @@ pub fn run_parallel(lines: &[&str], threads: usize, progress: &Progress) -> Para
                     recent.extend(part_recent.iter().cloned());
                     progress.add(i, &part, part_recent);
                 }
-                let skip = recent.len().saturating_sub(KEEP_RECENT);
-                recent.drain(..skip);
+                // [튜토리얼 05 끝]
+                keep_last(&mut recent, KEEP_RECENT);
+                // [튜토리얼 12 시작]
                 (tally, recent) // 결과를 돌려주면 소유권이 join한 쪽으로 넘어간다
             }));
         }
@@ -110,7 +124,9 @@ pub fn run_parallel(lines: &[&str], threads: usize, progress: &Progress) -> Para
             .map(|h| h.join().expect("작업 스레드가 비정상 종료함"))
             .collect()
     });
+    // [튜토리얼 12 끝]
 
+    // [튜토리얼 01 시작]
     let mut total = Tally::default();
     let mut per_thread = Vec::new();
     let mut recent = Vec::new();
@@ -119,8 +135,8 @@ pub fn run_parallel(lines: &[&str], threads: usize, progress: &Progress) -> Para
         total.merge(&tally);
         recent.extend(r);
     }
-    let skip = recent.len().saturating_sub(KEEP_RECENT);
-    recent.drain(..skip);
+    // [튜토리얼 01 끝]
+    keep_last(&mut recent, KEEP_RECENT);
     ParallelResult { tally: total, per_thread, recent }
 }
 

@@ -1,0 +1,14 @@
+바꾼 곳: rust/src/parallel.rs:130
+- let mut total = Tally::default();
++ let total = Tally::default();
+$ cargo check (에러 1개)
+error[E0596]: cannot borrow `total` as mutable, as it is not declared as mutable
+   --> src/parallel.rs:135:9
+    |
+135 |         total.merge(&tally);
+    |         ^^^^^ cannot borrow as mutable
+    |
+help: consider changing this to be mutable
+    |
+130 |     let mut total = Tally::default();
+    |         +++

@@ -1,0 +1,23 @@
+바꾼 곳: cargo check --features demo-hold
+(소스의 [장면] 코드가 켜짐. 장면 대본 demo/ 참고)
+$ cargo check (에러 2개 중 첫 번째)
+error[E0004]: non-exhaustive patterns: `Verdict::Hold(_)` not covered
+   --> src/process.rs:73:11
+    |
+ 73 |     match claim.review() {
+    |           ^^^^^^^^^^^^^^ pattern `Verdict::Hold(_)` not covered
+    |
+note: `Verdict` defined here
+   --> src/model.rs:111:10
+    |
+111 | pub enum Verdict {
+    |          ^^^^^^^
+...
+118 |     Hold(Claim), // 보류 (서류 보완중)
+    |     ---- not covered
+    = note: the matched value is of type `Verdict`
+help: ensure that all possible cases are being handled by adding a match arm with a wildcard pattern or an explicit pattern as shown
+    |
+ 90 ~         Verdict::Escalate(_claim) => tally.review += 1,
+ 91 ~         Verdict::Hold(_) => todo!(),
+    |

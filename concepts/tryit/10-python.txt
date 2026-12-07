@@ -1,0 +1,2 @@
+영수증 문자열: Payment(claim_id='CLM00000009', amount=185300)
+오류 없음: dataclass가 만든 기본 모양이 그대로 나온다

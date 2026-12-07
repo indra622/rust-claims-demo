@@ -1,0 +1,14 @@
+바꾼 곳: rust/src/parse.rs:91
+- id: fields[0].to_string(), // 오래 보관할 값만 to_string()으로 복사해 자기 String을 만든다
++ id: fields[0],
+$ cargo check (에러 1개)
+error[E0308]: mismatched types
+  --> src/parse.rs:91:13
+   |
+91 |         id: fields[0],
+   |             ^^^^^^^^^ expected `String`, found `&str`
+   |
+help: try using a conversion method
+   |
+91 |         id: fields[0].to_string(),
+   |                      ++++++++++++

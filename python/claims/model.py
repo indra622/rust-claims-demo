@@ -30,12 +30,15 @@ _REVIEW_LIMITS = {
 }
 
 
+# [튜토리얼 02 시작]
 class Docs(Enum):
     COMPLETE = "완료"
     MISSING = "누락"
     PENDING = "보완중"
+# [튜토리얼 02 끝]
 
 
+# [튜토리얼 02 시작]
 @dataclass
 class Claim:
     claim_id: str
@@ -43,6 +46,7 @@ class Claim:
     amount: int  # 원 단위 정수. float을 쓰면 합계에 오차가 생길 수 있다.
     received: str  # 접수일 "YYYY-MM-DD"
     docs: Docs
+# [튜토리얼 02 끝]
 
 
 # ---------------------------------------------------------------------------
@@ -56,12 +60,15 @@ class Payment:
     amount: int
 
 
+# [튜토리얼 14 시작]
 class ApprovedClaim:
     """심사를 통과한 청구. 밑줄(_claim)은 "건드리지 말라"는 약속일 뿐 막지는 않는다."""
 
     def __init__(self, claim: Claim):
         self._claim = claim
+    # [튜토리얼 14 끝]
 
+    # [튜토리얼 04 시작]
     @property
     def claim(self) -> Claim:
         return self._claim
@@ -69,6 +76,7 @@ class ApprovedClaim:
     def pay(self) -> Payment:
         # 두 번 불러도 아무도 막지 않는다. 막으려면 "이미 지급함" 표시를 직접 두고 검사해야 한다.
         return Payment(self._claim.claim_id, self._claim.amount)
+    # [튜토리얼 04 끝]
 
 
 # 심사 결과. Rust의 enum Verdict에 대응하는 작은 클래스들.

@@ -1,0 +1,17 @@
+바꾼 곳: rust/src/process.rs:30
+- let errors: Vec<String> = self.errors.iter().map(|n| n.to_string()).collect();
++ let errors = self.errors.iter().map(|n| n.to_string()).collect();
+$ cargo check (에러 1개)
+error[E0282]: type annotations needed
+  --> src/process.rs:30:13
+   |
+30 |         let errors = self.errors.iter().map(|n| n.to_string()).collect();
+   |             ^^^^^^
+...
+39 |             errors.join("/")
+   |             ------ type must be known at this point
+   |
+help: consider giving `errors` an explicit type
+   |
+30 |         let errors: Vec<_> = self.errors.iter().map(|n| n.to_string()).collect();
+   |                   ++++++++

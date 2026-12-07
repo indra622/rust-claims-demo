@@ -1,0 +1,9 @@
+바꾼 곳: rust/src/process.rs:89
+- Verdict::Reject(_claim) => tally.rejected += 1,
++ Verdict::Reject(claim) => tally.record_payment(&crate::model::ApprovedClaim { claim }.pay()),
+$ cargo check (에러 1개)
+error[E0451]: field `claim` of struct `ApprovedClaim` is private
+  --> src/process.rs:89:87
+   |
+89 |         Verdict::Reject(claim) => tally.record_payment(&crate::model::ApprovedClaim { claim }.pay()),
+   |                                                                                       ^^^^^ private field

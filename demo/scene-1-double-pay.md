@@ -41,19 +41,19 @@ if demo.enabled("double-pay") and not notify(payment):
 
 `sh demo/start.sh`로 띄운 화면에서는 빌드 명령 없이 **주석 한 줄**로 켜고 끕니다. 오른쪽 위 칸의 bacon(저장할 때마다 `cargo check`를 다시 돌리는 도구)과 왼쪽 앱의 "컴파일러 상태" 칸에 에러가 바로 뜹니다.
 
-- 켜는 줄: `rust/src/process.rs` 72번 줄 `// let again = approved.pay(); tally.record_payment(&again); // [장면 1] ...`
+- 켜는 줄: `rust/src/process.rs` 78번 줄 `// let again = approved.pay(); tally.record_payment(&again); // [장면 1] ...`
 - 오른쪽 아래 칸에서 `python3 -I demo/toggle.py 1 on` (편집기에서 줄 맨 앞 `// `를 지우고 저장해도 됨)
-- 보이는 것(2026-12-07 이 컴퓨터에서 캡처, 160x45 화면):
+- 보이는 것(2026-12-07 후속 03 검증 때 이 컴퓨터에서 캡처, 160x45 화면):
 
   ```text
   bacon:  rust  check  1 error
           error[E0382]: use of moved value: `approved`
-             --> src/process.rs:72:25
-  앱:     에러 1개, 경고 0개 (3초 전 검사)
-          error E0382 src/process.rs:72:25 use of moved value: `approved`
+             --> src/process.rs:78:25
+  앱:     에러 1개, 경고 0개 (9초 전 검사)
+          error E0382 src/process.rs:78:25 use of moved value: `approved`
   ```
 
-  bacon의 note가 가리키는 `pay(self)`는 최신 `main`에서 `src/model.rs` 141번 줄입니다(위 본문의 140번은 `scene-1` 태그 기준).
+  bacon의 note가 가리키는 `pay(self)`는 최신 `main`에서 `src/model.rs` 148번 줄입니다. 아래 "진행"의 출력은 `scene-1` 태그 기준이라 줄 번호가 다릅니다(후속 03에서 튜토리얼 표시 주석이 더해짐). 튜토리얼 4단계(소유권과 이동)에서 `x`를 누르면 같은 실수의 최신 출력이 나옵니다.
 - 끄기: `python3 -I demo/toggle.py 1 off` → 앱에 `에러 0개, 경고 0개 (...). 컴파일 통과.`
 
 이 한 줄은 feature 블록과 달리 `notify` 실패 조건 없이 바로 두 번째 `pay()`를 부릅니다. 컴파일러 입장에서는 같은 실수(이동한 값을 다시 씀)라서 같은 E0382가 납니다.

@@ -1,0 +1,9 @@
+KEEP_RECENT = 0 대입: 오류 없음
+claim.amount = '185300' 대입: 오류 없음
+Traceback (most recent call last):
+  File "concepts/tryit/01.py", line 20, in <module>
+    tally.record_payment(Payment(claim.claim_id, claim.amount))  # 여기서야 실행 중 오류
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "python/claims/process.py", line 36, in record_payment
+    self.paid_total += payment.amount
+TypeError: unsupported operand type(s) for +=: 'int' and 'str'

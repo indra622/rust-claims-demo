@@ -1,0 +1,3 @@
+recent: []
+recent is part_recent: True
+오류 없음. 따로 두려면 part_recent.copy()를 써야 한다

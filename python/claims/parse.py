@@ -13,22 +13,27 @@ _PRODUCTS = {p.value: p for p in Product}
 _DOCS = {d.value: d for d in Docs}
 
 
+# [튜토리얼 10 시작]
 class ParseError(Exception):
     """줄이 깨진 이유. kind는 KIND_NAMES의 칸 번호."""
 
     def __init__(self, kind: int, message: str):
         super().__init__(message)
         self.kind = kind
-        self.message = message
+        self.message = message  # str(e)도 이 문장이 된다(Exception이 기본 문자열 모양을 정함)
+# [튜토리얼 10 끝]
 
 
+# [튜토리얼 07 시작]
 def parse_line(line: str) -> Claim:
-    fields = line.split(",")
+    fields = line.split(",")  # 조각 5개: 모두 새 문자열 객체
     if len(fields) != 5:
         raise ParseError(0, f"필드가 {len(fields)}개 (5개여야 함)")
     claim_id, product_text, amount_text, date_text, docs_text = fields
+    # [튜토리얼 07 끝]
     if not claim_id:
         raise ParseError(1, "청구번호가 비었음")
+    # [튜토리얼 09 시작]
     product = _PRODUCTS.get(product_text)
     if product is None:
         raise ParseError(2, f'모르는 상품 "{product_text}"')
@@ -38,7 +43,10 @@ def parse_line(line: str) -> Claim:
     docs = _DOCS.get(docs_text)
     if docs is None:
         raise ParseError(5, f'모르는 서류 상태 "{docs_text}"')
+    # [튜토리얼 09 끝]
+    # [튜토리얼 07 시작]
     return Claim(claim_id, product, amount, date_text, docs)
+    # [튜토리얼 07 끝]
 
 
 def parse_amount(text: str) -> int:

@@ -1,0 +1,19 @@
+바꾼 곳: rust/src/process.rs:77
+- tally.record_payment(&payment);
++ tally.record_payment(&payment);
++ let receipt = format!("{}", payment); // 영수증 문자열 만들기
+$ cargo check (에러 1개)
+error[E0277]: `Payment` doesn't implement `std::fmt::Display`
+   --> src/process.rs:78:41
+    |
+ 78 |             let receipt = format!("{}", payment); // 영수증 문자열 만들기
+    |                                    --   ^^^^^^^ `Payment` cannot be formatted with the default formatter
+    |                                    |
+    |                                    required by this formatting parameter
+    |
+help: the trait `std::fmt::Display` is not implemented for `Payment`
+   --> src/model.rs:104:1
+    |
+104 | pub struct Payment {
+    | ^^^^^^^^^^^^^^^^^^
+    = note: in format strings you may be able to use `{:?}` (or {:#?} for pretty-print) instead

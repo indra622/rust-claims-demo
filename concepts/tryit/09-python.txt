@@ -1,0 +1,9 @@
+읽음: CLM00000009
+Traceback (most recent call last):
+  File "concepts/tryit/09.py", line 13, in <module>
+    claim = parse_line(line)  # ← 실수: 실패할 수 있는데 try 없이 부름
+  File "python/claims/parse.py", line 40, in parse_line
+    amount = parse_amount(amount_text)
+  File "python/claims/parse.py", line 55, in parse_amount
+    raise ParseError(3, f'금액이 0 이상 정수가 아님 "{text}"')
+claims.parse.ParseError: 금액이 0 이상 정수가 아님 "약216220"

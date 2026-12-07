@@ -1,0 +1,20 @@
+바꾼 곳: cargo check --features demo-double-pay
+(소스의 [장면] 코드가 켜짐. 장면 대본 demo/ 참고)
+$ cargo check (에러 1개)
+error[E0382]: use of moved value: `approved`
+   --> src/process.rs:84:29
+    |
+ 74 |         Verdict::Approve(approved) => {
+    |                          -------- move occurs because `approved` has type `ApprovedClaim`, which does not implement the `Copy` trait
+ 75 |             // [튜토리얼 03 끝]
+ 76 |             let payment = approved.pay(); // approved는 여기서 소비된다
+    |                                    ----- `approved` moved due to this method call
+...
+ 84 |                 let again = approved.pay(); // 같은 승인서로 또 지급
+    |                             ^^^^^^^^ value used here after move
+    |
+note: `ApprovedClaim::pay` takes ownership of the receiver `self`, which moves `approved`
+   --> src/model.rs:148:16
+    |
+148 |     pub fn pay(self) -> Payment {
+    |                ^^^^

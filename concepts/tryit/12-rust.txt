@@ -1,0 +1,24 @@
+바꾼 곳: cargo check --features demo-race
+(소스의 [장면] 코드가 켜짐. 장면 대본 demo/ 참고)
+$ cargo check (에러 1개)
+error[E0499]: cannot borrow `paid_total` as mutable more than once at a time
+   --> src/race_demo.rs:22:25
+    |
+ 20 |       thread::scope(|s| {
+    |                      - has type `&'1 Scope<'1, '_>`
+ 21 |           for chunk in lines.chunks(size) {
+ 22 |               let total = &mut paid_total; // 스레드마다 "고칠 수 있는 빌림"을 하나씩 준다
+    |                           ^^^^^^^^^^^^^^^ `paid_total` was mutably borrowed here in the previous iteration of the loop
+ 23 | /             s.spawn(move || {
+ 24 | |                 let mut log = Vec::new();
+ 25 | |                 for line in chunk {
+ 26 | |                     let Ok(claim) = parse_line(line) else { continue };
+...   |
+ 34 | |             });
+    | |______________- argument requires that `paid_total` is borrowed for `'1`
+    |
+note: requirement that the value outlives `'1` introduced here
+   --> /opt/homebrew/Cellar/rust/1.96.1/lib/rustlib/src/rust/library/std/src/thread/scoped.rs:203:35
+    |
+203 |         F: FnOnce() -> T + Send + 'scope,
+    |                                   ^^^^^^

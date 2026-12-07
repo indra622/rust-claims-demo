@@ -3,6 +3,8 @@
 //! 검사 순서(Python 판과 같아야 오류 종류별 건수가 맞는다):
 //! 필드 수 -> 청구번호 -> 상품 -> 금액 -> 접수일 -> 서류 상태
 
+use std::fmt;
+
 use crate::model::{Claim, Docs, Product};
 
 /// 줄이 깨진 이유. 각 경우에 필요한 정보를 같이 담는다.
@@ -50,16 +52,28 @@ impl ParseError {
     }
 }
 
+// [튜토리얼 10 시작]
+/// Display 트레이트: `{}`로 찍을 때의 모양을 정한다. 최근 오류 목록이 이 모양을 쓴다.
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+// [튜토리얼 10 끝]
+
 /// CSV 한 줄을 읽는다. 성공하면 Ok(Claim), 실패하면 Err(ParseError).
 /// 호출하는 쪽은 둘 중 무엇인지 확인하지 않고는 Claim을 꺼낼 수 없다.
+// [튜토리얼 07 시작]
 pub fn parse_line(line: &str) -> Result<Claim, ParseError> {
-    let fields: Vec<&str> = line.split(',').collect();
+    let fields: Vec<&str> = line.split(',').collect(); // 조각 5개: 모두 line을 빌린 &str
+// [튜토리얼 07 끝]
     if fields.len() != 5 {
         return Err(ParseError::FieldCount(fields.len()));
     }
     if fields[0].is_empty() {
         return Err(ParseError::EmptyId);
     }
+    // [튜토리얼 09 시작]
     let product = match Product::from_label(fields[1]) {
         Some(p) => p,
         None => return Err(ParseError::UnknownProduct(fields[1].to_string())),
@@ -70,14 +84,17 @@ pub fn parse_line(line: &str) -> Result<Claim, ParseError> {
     }
     let docs = Docs::from_label(fields[4])
         .ok_or_else(|| ParseError::UnknownDocs(fields[4].to_string()))?;
+    // [튜토리얼 09 끝]
 
+    // [튜토리얼 07 시작]
     Ok(Claim {
-        id: fields[0].to_string(),
+        id: fields[0].to_string(), // 오래 보관할 값만 to_string()으로 복사해 자기 String을 만든다
         product,
         amount,
         received: fields[3].to_string(),
         docs,
     })
+    // [튜토리얼 07 끝]
 }
 
 /// 금액: 1~12자리 ASCII 숫자만 허용한다. ("+5", "-5", "1,000", "약5" 모두 오류)
@@ -109,8 +126,12 @@ fn is_date(text: &str) -> bool {
 }
 
 /// 파일 내용을 데이터 줄 목록으로 나눈다. 첫 줄(머리줄)은 뺀다.
+// [튜토리얼 08 시작]
 /// 각 줄은 원래 문자열을 빌려 쓰는 `&str`이라 복사가 없다.
+/// 수명을 생략해 적었다. 풀어 쓰면 `fn data_lines<'a>(text: &'a str) -> Vec<&'a str>`:
+/// 돌려주는 줄 조각은 text보다 오래 살 수 없다.
 pub fn data_lines(text: &str) -> Vec<&str> {
+// [튜토리얼 08 끝]
     let body = text.strip_suffix('\n').unwrap_or(text);
     body.split('\n')
         .skip(1)

@@ -1,0 +1,57 @@
+# Rust 앱 튜토리얼의 "청구 한 건 따라가기" 값 (cargo test가 확인, tools/tutorial_docs.py가 읽음)
+== 01
+let line: &str = "CLM00000009,실손,185300,2026-03-25,완료"
+let claim = parse_line(line)  ->  claim.amount: u64 = 185300
+let mut tally = Tally::default()  ->  tally.paid_total = 0
+tally.record_payment(..) 뒤 tally.paid_total = 185300 (mut라서 고칠 수 있음)
+== 02
+Claim { id: "CLM00000009", product: Product::Medical ("실손"), amount: 185300,
+        received: "2026-03-25", docs: Docs::Complete ("완료") }
+크기: Claim 64바이트, Product 1바이트, Docs 1바이트 (enum은 경우 번호만 저장)
+== 03
+10번 줄 CLM00000009 서류 완료: review() -> Verdict::Approve -> 지급
+9번 줄 CLM00000008 서류 누락: review() -> Verdict::Reject -> 반려
+== 04
+let verdict = claim.review();   // claim은 이동함. 이 뒤로 claim을 쓰면 E0382
+Verdict::Approve(approved)      // 승인서 approved가 새 주인
+let payment = approved.pay();   // -> Payment { claim_id: "CLM00000009", amount: 185300 }
+approved는 pay 안으로 이동해 사라짐. 또 pay()를 부르면 E0382
+== 05
+let amount = payment.amount;  ->  amount = 185300, payment.amount = 185300 (둘 다 씀)
+let copy = payment.claim_id.clone();  ->  copy = "CLM00000009" (11바이트 새로 복사)
+같은 메모리인가: false (원본과 복사본이 따로 있음)
+== 06
+tally.record_payment(&payment)  ->  paid 1, paid_total 185,300
+payment는 빌려줬다가 돌려받음: Payment { claim_id: "CLM00000009", amount: 185300 }
+total.merge(&tally)  ->  total.paid_total 185,300, tally.paid_total 185,300
+== 07
+fields[0] = "CLM00000009": line의 0..11바이트를 가리킴 (복사 없음)
+fields[2] = "185300": line의 19..25바이트를 가리킴 (복사 없음)
+claim.id는 to_string()으로 만든 새 String. 같은 메모리인가: false
+== 08
+let text = sample.csv 내용 (591바이트, 머리줄 + 12줄)
+let lines = data_lines(&text)  ->  12줄, lines[8] = "CLM00000009,실손,185300,2026-03-25,완료"
+lines[8]은 text의 415..458바이트를 빌림. lines를 다 쓴 뒤에야 text를 버릴 수 있음
+== 09
+parse_line(10번 줄) -> Ok(Claim { id: "CLM00000009", .. })
+parse_line(9804번 줄) -> Err(BadAmount("약216220"))
+Product::from_label("실손") -> Some(Medical), Product::from_label("생명") -> None
+== 10
+format!("{}번 줄: {}", 9804, e) -> 9804번 줄: 금액이 0 이상 정수가 아님 "약216220"
+format!("{:?}", payment) -> Payment { claim_id: "CLM00000009", amount: 185300 }  (Debug 트레이트, derive로 만듦)
+keep_last(&mut [1,2,3], 2) -> [2, 3],  keep_last(&mut ["가","나","다"], 2) -> ["나", "다"]
+== 11
+process_lines([10번 줄, 9804번 줄]) -> errors [0, 0, 0, 1, 0, 0]
+error_total() = errors.iter().sum() = 1
+result_line() -> RESULT lines=2 paid=1 paid_total=185300 rejected=0 review=0 errors=0/0/0/1/0/0
+== 12
+run_parallel(sample 12줄, 스레드 2) -> 스레드별 줄 수 [6, 6]
+CLM00000009(lines[8])는 스레드 #2가 처리, 그 스레드의 집계표에 185,300원
+join으로 돌려받아 합친 지급 총액 37,767,700원
+== 13
+let list = recent.lock();  잡고 있는 동안 다른 쪽 try_lock() 성공? false
+list가 사라진 뒤(drop) try_lock() 성공? true
+TerminalGuard도 같은 방식: run_app이 끝나면 drop이 불려 터미널을 되돌림
+== 14
+tracked_claim().review() -> Verdict::Approve -> 지급: 승인서는 review()에서만 나옴
+rust/src 의 #[test] 함수 26개: cd rust && cargo test

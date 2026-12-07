@@ -1,0 +1,128 @@
+# 튜토리얼 단계 원본. Rust 앱(rust/src/tutorial.rs)과 Python 앱(python/claims/tutorial.py)이 함께 읽는다.
+# 이 파일을 고치면 두 앱의 튜토리얼 화면이 같이 바뀐다.
+#
+# 형식: "== 번호 | 제목"으로 단계를 시작하고, 다음 줄들은 "열쇠: 값"이다.
+#   배움: 배운것 | 일부 | 미리보기   (스터디 2주차까지 배운 것인지)
+#   설명: 화면 위쪽 설명. 여러 줄 가능. 한 줄이 한 문단이다.
+#   파이썬: Python에서는 어떤지 한 줄.
+#   러스트실수: 바꾸기 | 파일 | 원래 줄(앞뒤 공백 무시) | 바꿀 줄 (\n으로 줄 추가, 들여쓰기는 원래 줄을 따름)
+#               칸 구분은 " | "(앞뒤 공백 포함)다. 코드 속 |n| 같은 글자와 헷갈리지 않게 하려는 것이다.
+#   러스트실수: 기능 | cargo feature 이름
+#   파이썬실수: 같은 실수를 실제로 실행하는 Python 파일
+#   비교: 숫자무시   (실행마다 숫자가 달라지는 경우. 검사할 때 숫자를 빼고 비교)
+#
+# 코드 조각은 이 파일에 적지 않는다. 실제 소스의 표시 주석 "[튜토리얼 NN 시작]"과 "[튜토리얼 NN 끝]" 사이를 화면에 보여 준다.
+# 저장한 실행 결과(concepts/tryit/NN-rust.txt, NN-python.txt)는 python3 -I tools/check_tryit.py --update로 다시 만든다.
+
+== 01 | 변수와 타입
+배움: 배운것
+설명: let으로 만든 변수는 기본으로 바꿀 수 없습니다(불변). 값을 고칠 변수에만 let mut라고 적습니다.
+설명: 모든 값에는 타입이 있습니다. 금액은 u64(0 이상 정수)이고, 컴파일러가 실행 전에 타입을 맞춰 봅니다.
+파이썬: 이름은 언제든 다시 대입할 수 있고, 타입 표시(int)는 실행할 때 검사하지 않습니다.
+러스트실수: 바꾸기 | rust/src/parallel.rs | let mut total = Tally::default(); | let total = Tally::default();
+파이썬실수: concepts/tryit/01.py
+
+== 02 | 구조체와 enum
+배움: 미리보기
+설명: 구조체(struct)는 이름 붙은 칸 여러 개를 묶은 타입입니다. 청구 한 건 Claim은 칸 5개입니다.
+설명: enum은 "정해진 경우 중 하나"인 타입입니다. 서류 상태 Docs는 완료, 누락, 보완중 중 하나만 됩니다.
+파이썬: dataclass와 Enum으로 비슷하게 만듭니다. 이름 오타는 그 줄이 실행될 때에야 오류가 납니다.
+러스트실수: 바꾸기 | rust/src/model.rs | "실손" => Some(Product::Medical), | "실손" => Some(Product::Medicl),
+파이썬실수: concepts/tryit/02.py
+
+== 03 | match와 빠짐없는 처리
+배움: 미리보기
+설명: match는 값이 어느 경우인지 보고 갈래를 고릅니다. 심사 결과 Verdict의 경우마다 할 일을 적습니다.
+설명: 경우가 하나라도 빠지면 컴파일 오류(E0004)입니다. 상태를 새로 더하면 고쳐야 할 곳을 컴파일러가 모두 짚습니다.
+파이썬: match 문은 빠진 경우가 있어도 조용히 지나갑니다. 새 상태의 청구는 어디에도 세지 않습니다.
+러스트실수: 기능 | demo-hold
+파이썬실수: concepts/tryit/03.py
+
+== 04 | 소유권과 이동
+배움: 배운것
+설명: 값마다 주인(소유자)이 하나입니다. pay(self)처럼 self를 받는 함수에 넘기면 주인이 바뀝니다(이동).
+설명: 지급한 승인서는 pay 안으로 이동해 사라집니다. 같은 승인서로 또 지급하면 컴파일 오류(E0382)입니다.
+파이썬: 승인서 객체로 pay()를 몇 번이든 부를 수 있습니다. 두 번 지급을 막으려면 검사를 직접 넣어야 합니다.
+러스트실수: 기능 | demo-double-pay
+파이썬실수: concepts/tryit/04.py
+
+== 05 | Copy와 Clone
+배움: 배운것
+설명: u64 같은 작은 값은 Copy 타입이라 넘겨도 원래 변수를 계속 씁니다. String과 Vec은 넘기면 이동합니다.
+설명: 이동한 뒤에도 원래 값이 필요하면 clone으로 따로 복사합니다. 복사는 메모리를 더 쓰므로 필요한 곳에만 씁니다.
+파이썬: 대입과 extend는 같은 객체를 함께 가리킬 뿐 복사하지 않습니다. 복사가 필요하면 copy()를 직접 부릅니다.
+러스트실수: 바꾸기 | rust/src/parallel.rs | recent.extend(part_recent.iter().cloned()); | recent.extend(part_recent);
+파이썬실수: concepts/tryit/05.py
+
+== 06 | 빌림: &와 &mut
+배움: 일부
+설명: &는 값을 빌려 읽기만 하고, &mut는 빌려서 고칩니다. 빌려준 값은 함수가 끝나면 그대로 돌려받습니다.
+설명: 규칙: 고치는 빌림(&mut)이 있는 동안에는 다른 빌림이 없어야 합니다. 한 값을 동시에 한 곳에서만 고칩니다.
+파이썬: 객체를 넘기면 받은 쪽이 언제든 읽고 고칩니다. 같은 객체를 두 자리에 넘겨도 막지 않습니다.
+러스트실수: 바꾸기 | rust/src/parallel.rs | tally.merge(&part); | tally.merge(&tally);
+파이썬실수: concepts/tryit/06.py
+
+== 07 | 슬라이스 &str
+배움: 미리보기
+설명: &str은 문자열의 한 부분을 빌린 조각(슬라이스)입니다. split(',')은 줄을 복사하지 않고 조각 5개로 가리킵니다.
+설명: 조각을 Claim에 오래 보관하려면 to_string()으로 자기 String을 만듭니다. 복사는 이때만 일어납니다.
+파이썬: split과 line[0:11]은 늘 새 문자열 객체를 만듭니다. "빌린 조각"이라는 개념이 없습니다.
+러스트실수: 바꾸기 | rust/src/parse.rs | id: fields[0].to_string(), // 오래 보관할 값만 to_string()으로 복사해 자기 String을 만든다 | id: fields[0],
+파이썬실수: concepts/tryit/07.py
+
+== 08 | 수명(lifetime) 맛보기
+배움: 미리보기
+설명: 수명은 "빌린 값을 언제까지 쓸 수 있나"입니다. 줄 조각 목록 lines는 파일 내용 text를 빌립니다.
+설명: 그래서 lines를 쓰는 동안에는 text를 버리거나 넘길 수 없습니다. 어기면 컴파일 오류(E0505)입니다.
+파이썬: Python에는 이 장치가 없습니다. 어떤 이름이든 가리키고 있으면 객체가 남아 있어서 이 실수 자체가 없습니다.
+러스트실수: 바꾸기 | rust/src/tui.rs | let lines = data_lines(&text); // lines는 text를 빌린다: text보다 오래 쓸 수 없다 | let lines = data_lines(&text); drop(text); // 다 읽었으니 text를 버리기
+파이썬실수: concepts/tryit/08.py
+
+== 09 | Option, Result와 ?
+배움: 미리보기
+설명: Option은 "있음(Some) 또는 없음(None)", Result는 "성공(Ok) 또는 실패(Err)"입니다. 확인해야 안의 값을 꺼냅니다.
+설명: ? 연산자는 Err면 바로 돌려주고, Ok면 안의 값을 꺼냅니다. 깨진 줄은 Err(ParseError)로 돌아옵니다.
+파이썬: 실패는 예외로 알립니다. try를 빠뜨려도 실행은 되고, 첫 깨진 줄에서 프로그램이 멈춥니다.
+러스트실수: 바꾸기 | rust/src/process.rs | tally.lines += 1; | tally.lines += 1;\nlet claim: Claim = parse_line(line); // Result를 확인하지 않고 꺼내기
+파이썬실수: concepts/tryit/09.py
+
+== 10 | 트레이트와 제네릭
+배움: 미리보기
+설명: 트레이트(trait)는 "이 기능이 있다"는 약속입니다. Display를 구현한 타입만 {}로 찍을 수 있습니다.
+설명: 제네릭은 타입을 쓰는 쪽에서 정하는 함수나 타입입니다. keep_last<T>는 어떤 목록이든 끝 n개만 남깁니다.
+파이썬: 모든 객체에 기본 문자열 모양이 있습니다. 원하는 모양인지는 실행해 봐야 압니다.
+러스트실수: 바꾸기 | rust/src/process.rs | tally.record_payment(&payment); | tally.record_payment(&payment);\nlet receipt = format!("{}", payment); // 영수증 문자열 만들기
+파이썬실수: concepts/tryit/10.py
+
+== 11 | 반복자와 클로저
+배움: 미리보기
+설명: 반복자(iterator)는 값을 하나씩 꺼내 줍니다. iter().sum(), map(...).collect()처럼 이어 붙여 씁니다.
+설명: 클로저는 그 자리에서 만드는 이름 없는 함수입니다(|n| n.to_string()). collect에는 만들 타입을 알려 줘야 합니다.
+파이썬: 생성기(generator)가 비슷합니다. 생성기는 한 번 다 꺼내면 비어서, 두 번째에는 오류 없이 빈 결과가 나옵니다.
+러스트실수: 바꾸기 | rust/src/process.rs | let errors: Vec<String> = self.errors.iter().map(|n| n.to_string()).collect(); | let errors = self.errors.iter().map(|n| n.to_string()).collect();
+파이썬실수: concepts/tryit/11.py
+
+== 12 | 스레드 안전: Send와 Sync
+배움: 미리보기
+설명: 다른 스레드로 넘겨도 되는 타입은 Send, 여러 스레드가 함께 빌려 써도 되는 타입은 Sync이며 컴파일러가 확인합니다.
+설명: 고치는 빌림은 한 번에 하나라서, 두 스레드가 잠금 없이 같은 총액을 고치면 컴파일 오류(E0499)입니다. 스레드는 자기 집계표를 돌려주고, join한 쪽이 소유권을 받습니다.
+파이썬: 이런 검사가 없습니다. 잠금 없이 같은 값을 고쳐도 실행은 되고, 결과가 실행마다 틀어질 수 있습니다.
+러스트실수: 기능 | demo-race
+파이썬실수: concepts/tryit/12.py
+비교: 숫자무시
+
+== 13 | Drop: 범위를 벗어나면 정리
+배움: 일부
+설명: 값이 범위(scope)를 벗어나면 Rust가 drop을 불러 정리합니다. 무엇을 정리할지는 Drop 트레이트로 정합니다.
+설명: TerminalGuard는 사라질 때 터미널 화면을 되돌리고, 잠금(MutexGuard)은 사라질 때 잠금을 풉니다. drop한 값은 다시 쓸 수 없습니다.
+파이썬: with 문으로 정리 시점을 정합니다. with 없이 잠그고 풀기를 빠뜨려도 오류는 나지 않습니다.
+러스트실수: 바꾸기 | rust/src/parallel.rs | let mut list = self.recent.lock().expect("잠금이 오염됨"); | let mut list = self.recent.lock().expect("잠금이 오염됨");\ndrop(list); // 잠금을 일찍 풀기
+파이썬실수: concepts/tryit/13.py
+
+== 14 | 모듈과 공개 범위, 테스트
+배움: 미리보기
+설명: 모듈(mod)은 코드를 나누는 단위이고, pub을 붙인 것만 밖에서 씁니다. ApprovedClaim의 칸은 pub이 없어 model 밖에서 직접 못 만듭니다.
+설명: 그래서 승인서는 review()를 거쳐야만 생깁니다. #[test]를 붙인 함수는 cargo test로 실행하는 검사입니다.
+파이썬: 밑줄(_claim)은 "건드리지 말라"는 약속일 뿐입니다. 심사 없이 ApprovedClaim(claim)을 만들어도 막지 않습니다.
+러스트실수: 바꾸기 | rust/src/process.rs | Verdict::Reject(_claim) => tally.rejected += 1, | Verdict::Reject(claim) => tally.record_payment(&crate::model::ApprovedClaim { claim }.pay()),
+파이썬실수: concepts/tryit/14.py

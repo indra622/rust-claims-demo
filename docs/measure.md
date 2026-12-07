@@ -1,4 +1,6 @@
-# 07장. 측정
+# 측정 (이전 판 07장)
+
+이 문서는 이전 판 튜토리얼(실행 순서 기준 7장)의 07장을 옮긴 것입니다. 후속 03에서 `tutorial/`이 Rust 개념 14단계로 바뀌면서 측정 이야기는 여기로 옮겼습니다. 튜토리얼은 속도를 다루지 않고, 속도 비교는 대시보드와 측정 화면(`b`)에서 봅니다.
 
 - 태그: `step-07`
 - 이번 장에서 늘어나는 기능: `bench`가 읽기 시간, 처리 시간, 초당 처리 건수, 최대 메모리(RSS)를 출력. 반복 측정 스크립트 `tools/measure.py`.
@@ -99,7 +101,7 @@ hyperfine --warmup 1 --runs 5 --style basic --export-json <폴더>/hyperfine-rus
 - `--export-json`: 결과를 JSON 파일로 남깁니다. hyperfine 2.0.0의 JSON은 `results[0].summary.time_wall_clock` 아래에 `mean`, `stddev`, `min`, `max`가 있습니다. 앱은 serde 같은 crate를 더하지 않으려고 이 부분만 문자열로 찾아 읽습니다(`wall_clock_section`, `json_number`). 같은 `summary` 안에 `cpu_cycles`의 `mean`도 있어서, 처음에는 그것을 잘못 읽어 "7억 초"가 나왔습니다. 테스트 `reads_hyperfine_2_wall_clock`이 이 실수를 막습니다.
 - hyperfine이 없으면(`hyperfine --version`이 실패하면) bench를 직접 1번 버리고 5번 돌려 `TIMING` 줄의 `total_s`로 대신합니다. 화면에 "hyperfine 없음 -> 자체 bench"라고 나옵니다. 환경 변수 `HYPERFINE=/없는/경로`로 이 경로를 시험할 수 있습니다.
 
-측정은 화면 스레드와 따로 도는 스레드에서 합니다. 둘은 `Arc<Mutex<MeasureState>>`로 진행 상황(몇 번째 명령인지, 끝난 결과 줄)을 나눠 봅니다. 06장의 `Arc<Progress>`와 같은 모양입니다. 다른 프로그램을 실행할 때는 `std::process::Command`를 씁니다.
+측정은 화면 스레드와 따로 도는 스레드에서 합니다. 둘은 `Arc<Mutex<MeasureState>>`로 진행 상황(몇 번째 명령인지, 끝난 결과 줄)을 나눠 봅니다. [대시보드 문서](dashboard.md)의 `Arc<Progress>`와 같은 모양입니다. 다른 프로그램을 실행할 때는 `std::process::Command`를 씁니다.
 
 ### 이 컴퓨터에서 잰 값 (hyperfine)
 
