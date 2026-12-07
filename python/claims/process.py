@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from .model import Approve, Claim, Payment, Reject, review
+from .model import Approve, Claim, Escalate, Payment, Reject, review
 from .parse import KINDS, ParseError, parse_line
 
 
@@ -12,10 +12,21 @@ class Tally:
     paid: int = 0
     paid_total: int = 0
     rejected: int = 0
+    review: int = 0  # 04장: 정밀 심사
     errors: list = field(default_factory=lambda: [0] * KINDS)
 
     def error_total(self) -> int:
         return sum(self.errors)
+
+    def accounted(self) -> int:
+        """지급 + 반려 + 정밀 심사 + 오류. 전체 줄 수와 같아야 한다."""
+        return self.paid + self.rejected + self.review + self.error_total()
+
+    def result_line(self) -> str:
+        """두 구현을 비교하기 위한 한 줄 요약."""
+        errors = "/".join(str(n) for n in self.errors)
+        return (f"RESULT lines={self.lines} paid={self.paid} paid_total={self.paid_total} "
+                f"rejected={self.rejected} review={self.review} errors={errors}")
 
     def record_payment(self, payment: Payment):
         self.paid += 1
@@ -31,6 +42,8 @@ def process_claim(claim: Claim, tally: Tally):
             tally.record_payment(payment)
         case Reject():
             tally.rejected += 1
+        case Escalate():
+            tally.review += 1
 
 
 def process_lines(lines, first_line_no, tally, recent, keep):

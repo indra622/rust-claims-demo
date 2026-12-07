@@ -10,12 +10,32 @@ pub struct Tally {
     pub paid: u64,                           // 지급 건수
     pub paid_total: u64,                     // 지급 총액(원)
     pub rejected: u64,                       // 반려 건수
+    pub review: u64,                         // 04장: 정밀 심사 건수
     pub errors: [u64; ParseError::KINDS],    // 오류 종류별 건수
 }
 
 impl Tally {
     pub fn error_total(&self) -> u64 {
         self.errors.iter().sum()
+    }
+
+    /// 지급 + 반려 + 정밀 심사 + 오류 = 전체 줄. 이 식이 깨지면 어디선가 청구가 사라진 것이다.
+    pub fn accounted(&self) -> u64 {
+        self.paid + self.rejected + self.review + self.error_total()
+    }
+
+    /// 두 구현을 비교하기 위한 한 줄 요약. 이 줄이 같으면 집계 결과가 같다.
+    pub fn result_line(&self) -> String {
+        let errors: Vec<String> = self.errors.iter().map(|n| n.to_string()).collect();
+        format!(
+            "RESULT lines={} paid={} paid_total={} rejected={} review={} errors={}",
+            self.lines,
+            self.paid,
+            self.paid_total,
+            self.rejected,
+            self.review,
+            errors.join("/")
+        )
     }
 
     pub fn record_payment(&mut self, payment: &Payment) {
@@ -33,6 +53,7 @@ pub fn process_claim(claim: Claim, tally: &mut Tally) {
             tally.record_payment(&payment);
         }
         Verdict::Reject(_claim) => tally.rejected += 1,
+        Verdict::Escalate(_claim) => tally.review += 1,
     }
 }
 
@@ -73,15 +94,22 @@ mod tests {
             "C2,실손,2000,2026-03-02,누락",
             "C3,실손,약,2026-03-02,완료",
             "C4,자동차,500,2026-03-02,보완중",
+            "C5,실손,3000001,2026-03-02,완료",
         ];
         let mut tally = Tally::default();
         let mut recent = Vec::new();
         process_lines(&lines, 2, &mut tally, &mut recent, 5);
-        assert_eq!(tally.lines, 4);
+        assert_eq!(tally.lines, 5);
+        assert_eq!(tally.review, 1);
+        assert_eq!(tally.accounted(), tally.lines);
         assert_eq!(tally.paid, 2);
         assert_eq!(tally.paid_total, 1500);
         assert_eq!(tally.rejected, 1);
         assert_eq!(tally.error_total(), 1);
+        assert_eq!(
+            tally.result_line(),
+            "RESULT lines=5 paid=2 paid_total=1500 rejected=1 review=1 errors=0/0/0/1/0/0"
+        );
         assert_eq!(recent, vec!["4번 줄: 금액이 0 이상 정수가 아님 \"약\"".to_string()]);
     }
 }

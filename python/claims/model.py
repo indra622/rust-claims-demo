@@ -15,6 +15,18 @@ class Product(Enum):
     ACCIDENT = "상해"
     FIRE = "화재"
 
+    def review_limit(self) -> int:
+        """04장: 정밀 심사 기준 금액(원). 이 금액을 넘으면 정밀 심사로 보낸다."""
+        return _REVIEW_LIMITS[self]
+
+
+_REVIEW_LIMITS = {
+    Product.MEDICAL: 3_000_000,
+    Product.AUTO: 20_000_000,
+    Product.ACCIDENT: 10_000_000,
+    Product.FIRE: 50_000_000,
+}
+
 
 class Docs(Enum):
     COMPLETE = "완료"
@@ -68,8 +80,15 @@ class Reject:
     claim: Claim
 
 
+@dataclass
+class Escalate:  # 04장: 정밀 심사
+    claim: Claim
+
+
 def review(claim: Claim):
     """심사. 넘겨준 claim은 호출한 쪽에서도 계속 쓸 수 있다(이동이 없다)."""
     if claim.docs is Docs.MISSING:
         return Reject(claim)
+    if claim.amount > claim.product.review_limit():
+        return Escalate(claim)
     return Approve(ApprovedClaim(claim))

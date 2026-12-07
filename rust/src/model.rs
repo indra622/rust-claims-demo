@@ -31,6 +31,16 @@ impl Product {
             Product::Fire => "화재",
         }
     }
+
+    /// 04장: 정밀 심사 기준 금액(원). 이 금액을 **넘으면** 정밀 심사로 보낸다.
+    pub fn review_limit(self) -> u64 {
+        match self {
+            Product::Medical => 3_000_000,
+            Product::Auto => 20_000_000,
+            Product::Accident => 10_000_000,
+            Product::Fire => 50_000_000,
+        }
+    }
 }
 
 /// 서류 상태.
@@ -95,6 +105,7 @@ pub struct Payment {
 pub enum Verdict {
     Approve(ApprovedClaim), // 지급해도 됨
     Reject(Claim),          // 반려 (서류 누락)
+    Escalate(Claim),        // 04장: 정밀 심사 (금액이 기준 초과)
 }
 
 impl Claim {
@@ -103,6 +114,9 @@ impl Claim {
     pub fn review(self) -> Verdict {
         if self.docs == Docs::Missing {
             return Verdict::Reject(self);
+        }
+        if self.amount > self.product.review_limit() {
+            return Verdict::Escalate(self);
         }
         Verdict::Approve(ApprovedClaim { claim: self })
     }
@@ -156,6 +170,14 @@ mod tests {
     #[test]
     fn missing_docs_are_rejected() {
         assert!(matches!(claim(1000, Docs::Missing).review(), Verdict::Reject(_)));
+    }
+
+    #[test]
+    fn large_amount_goes_to_review() {
+        assert!(matches!(claim(3_000_000, Docs::Complete).review(), Verdict::Approve(_)));
+        assert!(matches!(claim(3_000_001, Docs::Complete).review(), Verdict::Escalate(_)));
+        // 서류 누락이 금액보다 먼저다
+        assert!(matches!(claim(9_000_000, Docs::Missing).review(), Verdict::Reject(_)));
     }
 
     #[test]

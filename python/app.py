@@ -34,9 +34,13 @@ def print_tally(t):
     print(f"전체 줄: {comma(t.lines)}")
     print(f"지급: {comma(t.paid)}건, 총액 {comma(t.paid_total)}원")
     print(f"반려: {comma(t.rejected)}건")
+    print(f"정밀 심사: {comma(t.review)}건")
     print(f"오류: {comma(t.error_total())}건")
     for kind, n in enumerate(t.errors):
         print(f"  {KIND_NAMES[kind]}: {comma(n)}")
+    ok = "맞음" if t.accounted() == t.lines else "안 맞음!"
+    print(f"합계 확인: 지급+반려+정밀 심사+오류 = {comma(t.accounted())} / 전체 {comma(t.lines)} ({ok})")
+    print(t.result_line())
 
 
 def main(argv):
