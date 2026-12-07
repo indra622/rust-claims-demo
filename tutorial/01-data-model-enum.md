@@ -93,5 +93,5 @@ python3 -I python/app.py
 
 ## 직접 해 볼 것
 
-1. `rust/src/main.rs`에서 `Product::Medical`을 `Product::Medcal`로 바꾸고 `cargo build`를 실행해 보세요. 컴파일러가 비슷한 이름을 제안합니다. Python에서 `Product.MEDCAL`로 바꾸면 언제 오류가 나는지 비교해 보세요.
-2. `amount: 120_000`을 `amount: "120000"`으로 바꿔 보세요. Rust는 어떤 오류를 내나요? Python `Claim(...)`에 문자열을 넣으면 어떻게 되나요?
+1. `rust/src/main.rs`에서 `Product::Medical`을 `Product::Medcal`로 바꾸고 `cargo build`를 실행해 보세요. `error[E0599]: no variant, associated function, or constant named `Medcal``과 함께 `help: there is a variant with a similar name`(비슷한 이름 제안)이 나옵니다(rustc 1.96.1). Python에서 `Product.MEDCAL`로 바꾸면 그 줄이 실행될 때 `AttributeError`가 납니다.
+2. `amount: 120_000`을 `amount: "120000"`으로 바꿔 보세요. Rust는 `error[E0308]: mismatched types ... expected `u64`, found `&str``를 냅니다. Python은 `Claim("C1", Product.MEDICAL, "12만원", ...)`도 오류 없이 만들어집니다.

@@ -115,7 +115,7 @@ python3 -I python/app.py bench data/small.csv
 
 ## 직접 해 볼 것
 
-1. `rust/src/model.rs` 테스트 `approved_claim_pays_once`에서 `// approved.pay();` 주석을 풀고 `cargo test`를 실행해 보세요. 실제 출력(rustc 1.96.1)입니다.
+1. `rust/src/model.rs` 테스트 `approved_claim_pays_once`에서 `// approved.pay();` 주석을 풀고 `cargo test`를 실행해 보세요. 실제 출력(rustc 1.96.1, `step-03` 코드 기준. 이후 장에서 코드가 늘면 줄 번호는 달라질 수 있음)입니다.
 
    ```text
    error[E0382]: use of moved value: `approved`

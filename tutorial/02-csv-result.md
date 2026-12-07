@@ -131,7 +131,7 @@ python3 -I python/app.py bench data/small.csv
    println!("{}", claim.amount);
    ```
 
-   실제로 나오는 오류입니다(rustc 1.96.1).
+   실제로 나오는 오류입니다(rustc 1.96.1, `step-02` 코드 기준. 줄 번호는 넣은 위치에 따라 다름).
 
    ```text
    error[E0609]: no field `amount` on type `Result<Claim, ParseError>`

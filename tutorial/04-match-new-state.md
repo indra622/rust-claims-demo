@@ -17,7 +17,7 @@
 
 ## Rust: enum에 경우를 하나 더하면 컴파일러가 빠진 곳을 찾아 준다
 
-`Verdict`에 `Escalate`를 더하고 `review`에 규칙을 넣기만 하고 `process.rs`는 그대로 두면, 빌드가 실패합니다. 실제 출력(rustc 1.96.1)입니다.
+`Verdict`에 `Escalate`를 더하고 `review`에 규칙을 넣기만 하고 `process.rs`는 그대로 두면, 빌드가 실패합니다. 실제 출력(rustc 1.96.1, `step-04` 코드 기준. 이후 장에서 코드가 늘면 줄 번호는 달라질 수 있음)입니다.
 
 ```text
 error[E0004]: non-exhaustive patterns: `Verdict::Escalate(_)` not covered

@@ -61,9 +61,9 @@ if demo.enabled("double-pay") and not notify(payment):
        |                             ^^^^^^^^ value used here after move
        |
    note: `ApprovedClaim::pay` takes ownership of the receiver `self`, which moves `approved`
-      --> src/model.rs:132:16
+      --> src/model.rs:140:16
        |
-   132 |     pub fn pay(self) -> Payment {
+   140 |     pub fn pay(self) -> Payment {
        |                ^^^^
 
    For more information about this error, try `rustc --explain E0382`.
