@@ -8,7 +8,9 @@
 #   |                           | (장면 토글, hyperfine) |
 #   +---------------------------+----------------------+
 #
-# 사용: sh demo/start.sh [csv]          (기본 data/claims.csv, 없으면 만든다)
+# 사용: sh demo/start.sh [-r] [csv]     (기본 data/claims.csv, 없으면 만든다)
+#       -r: 이미 떠 있는 세션을 닫고 새로 띄움 (코드를 고친 뒤 다시 볼 때). 없으면 기존 세션에 붙음
+#       끝내기: ./demo/stop.sh
 # 환경 변수: THREADS(기본 8), SESSION(기본 claims-demo), CARGO_TARGET_DIR,
 #            MEASURE_OUT (앱에서 b로 잰 hyperfine 결과 폴더, 기본: 임시 폴더 아래 claims-measure),
 #            NO_ATTACH=1 (띄우기만 하고 붙지 않음: 자동 검사용), COLS/ROWS (붙지 않을 때 창 크기, 기본 160x45)
@@ -16,6 +18,10 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
+RESTART=0
+case "${1:-}" in
+  -r|--restart) RESTART=1; shift ;;
+esac
 CSV=${1:-data/claims.csv}
 THREADS=${THREADS:-8}
 SESSION=${SESSION:-claims-demo}
@@ -27,9 +33,16 @@ for tool in tmux cargo python3; do
   command -v "$tool" >/dev/null 2>&1 || { echo "${tool}이 필요합니다." >&2; exit 1; }
 done
 if tmux has-session -t "$SESSION" 2>/dev/null; then
-  echo "tmux 세션 ${SESSION}이 이미 있습니다. 붙으려면: tmux attach -t $SESSION" >&2
-  echo "새로 띄우려면 먼저 닫으세요: tmux kill-session -t $SESSION" >&2
-  exit 1
+  if [ "$RESTART" = 1 ]; then
+    echo "이미 떠 있던 세션 ${SESSION}을 닫고 새로 띄웁니다."
+    tmux kill-session -t "$SESSION"
+  elif [ "${NO_ATTACH:-0}" = 1 ]; then
+    echo "tmux 세션 ${SESSION}이 이미 있습니다. 새로 띄우려면: ./demo/start.sh -r" >&2
+    exit 1
+  else
+    echo "이미 떠 있는 세션 ${SESSION}에 붙습니다. 새로 띄우려면: ./demo/start.sh -r"
+    exec tmux attach -t "$SESSION"
+  fi
 fi
 
 if [ ! -f "$CSV" ]; then

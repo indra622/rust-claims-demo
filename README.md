@@ -82,7 +82,9 @@ RESULT lines=1000000 paid=905190 paid_total=2019151726820 rejected=79754 review=
 ## 발표 화면 (tmux + bacon + hyperfine)
 
 ```sh
-sh demo/start.sh                 # data/claims.csv를 쓰고, 없으면 만든다
+sh demo/start.sh                 # data/claims.csv를 쓰고, 없으면 만든다. 이미 떠 있으면 그 화면에 붙는다
+sh demo/start.sh -r              # 떠 있던 화면을 닫고 새로 띄운다 (코드를 고친 뒤)
+sh demo/stop.sh                  # 발표 화면 닫기
 sh demo/start.sh 다른.csv         # 다른 입력
 THREADS=4 sh demo/start.sh       # 앱의 스레드 수 (기본 8)
 ```
@@ -101,7 +103,7 @@ THREADS=4 sh demo/start.sh       # 앱의 스레드 수 (기본 8)
 +---------------------------+----------------------+
 ```
 
-- 이미 세션이 있으면 새로 만들지 않고 알려 줍니다. 닫기: `tmux kill-session -t claims-demo`
+- 이미 세션이 있으면 새로 만들지 않고 그 화면에 붙습니다. 새로 띄우기: `./demo/start.sh -r`, 닫기: `./demo/stop.sh`
 - `CARGO_TARGET_DIR`를 정해 두었으면 그 아래 실행 파일과 빌드 결과를 씁니다. 세 칸 모두에 같은 값을 넘깁니다.
 - `MEASURE_OUT=폴더`로 hyperfine 결과 위치를 정할 수 있습니다.
 
@@ -214,6 +216,6 @@ python3 -I -m unittest discover -s python/tests -t python
 | `rust/src/` | `model.rs`(타입, 상태 전이), `parse.rs`, `process.rs`, `parallel.rs`, `tui.rs`, `guide.rs`(안내 문구), `measure.rs`, `race_demo.rs`(장면 4), `bench_runner.rs`(앱 안 hyperfine 측정), `bacon.rs`(bacon 내보내기 읽기) |
 | `python/` | `app.py`(진입점), `claims/` 아래 같은 이름의 모듈, `claims/demo.py`(장면 스위치), `claims/race.py`(장면 4), `tests/` |
 | `tutorial/` | 장별 문서 01~07 |
-| `demo/` | 장면 1~4 대본, `run-scene-3.sh`, `start.sh`(발표 화면), `panel-help.sh`(조작 칸 안내), `toggle.py`(장면 줄 토글) |
+| `demo/` | 장면 1~4 대본, `run-scene-3.sh`, `start.sh`(발표 화면), `stop.sh`(발표 화면 닫기), `panel-help.sh`(조작 칸 안내), `toggle.py`(장면 줄 토글) |
 | `rust/bacon.toml` | bacon 설정(`check` 작업, 위치 내보내기, `listen`) |
 | `tools/measure.py` | 반복 측정과 결과 일치 확인 |
