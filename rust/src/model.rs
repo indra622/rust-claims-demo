@@ -110,6 +110,7 @@ pub enum Verdict {
     // 처리하는 곳을 고치지 않았으므로 컴파일 오류 E0004가 나야 정상이다.
     #[cfg(feature = "demo-hold")]
     Hold(Claim), // 보류 (서류 보완중)
+    // Hold(Claim), // [장면 2] 이 줄의 주석을 풀면 E0004 (처리하는 match 두 곳이 "보류"를 모름)
 }
 
 impl Claim {

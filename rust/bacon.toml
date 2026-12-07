@@ -1,0 +1,19 @@
+# bacon 설정 (데모용). rust/ 폴더에서 `bacon`을 실행하면 이 파일을 읽는다.
+# 저장할 때마다 `cargo check`를 돌리고, 에러 위치를 .bacon-locations에 내보낸다.
+# 앱(TUI)의 "컴파일러 상태" 칸이 이 파일을 읽는다.
+
+default_job = "check"
+
+# 다른 터미널에서 `bacon --send rerun`으로 "지금 다시 검사"를 시킬 수 있게 한다.
+# demo/toggle.py가 줄을 바꾼 뒤 이 신호를 보낸다. 소켓 파일은 rust/.bacon.socket.
+listen = true
+
+[jobs.check]
+command = ["cargo", "check", "--color", "always"]
+need_stdout = false
+
+[exports.locations]
+auto = true
+path = ".bacon-locations"
+# 칸 구분은 탭. {context}에 "rustc --explain E0382" 같은 문장이 들어 있어 에러 코드를 뽑는 데 쓴다.
+line_format = "{item-idx}\t{kind}\t{path}\t{line}\t{column}\t{message}\t{context}"

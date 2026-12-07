@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -8,9 +9,13 @@ use claims::parse::{data_lines, ParseError};
 use claims::process::Tally;
 
 const USAGE: &str = "사용법: claims <run|bench|tutorial> <csv> [--threads N] [--guide]
-  run       대시보드 (--guide를 붙이면 tutorial과 같음)
+                     [--measure-out 폴더] [--bacon-file 파일] [--python-app 파일]
+  run       대시보드 (--guide를 붙이면 tutorial과 같음). b: hyperfine 속도 측정, Tab: 화면 바꾸기
   bench     화면 없이 결과와 측정값만 출력
-  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌";
+  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌
+  --measure-out  hyperfine 결과(JSON) 폴더. 기본: 임시 폴더 아래 claims-measure
+  --bacon-file   bacon 위치 파일. 기본: rust/.bacon-locations (저장소 맨 위에서 실행할 때)
+  --python-app   Python 판 진입점. 기본: python/app.py";
 
 /// 명령줄에서 읽은 설정.
 struct Args {
@@ -18,12 +23,16 @@ struct Args {
     path: String,
     threads: usize,
     guide: bool,
+    measure_out: Option<String>,
+    bacon_file: Option<String>,
+    python_app: Option<String>,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut positional = Vec::new();
     let mut threads = 4;
     let mut guide = false;
+    let (mut measure_out, mut bacon_file, mut python_app) = (None, None, None);
     let mut i = 0;
     while i < raw.len() {
         if raw[i] == "--threads" {
@@ -34,6 +43,14 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 .filter(|n| *n >= 1)
                 .ok_or(format!("--threads 값이 1 이상 정수가 아님: {}", value))?;
             i += 2;
+        } else if ["--measure-out", "--bacon-file", "--python-app"].contains(&raw[i].as_str()) {
+            let value = raw.get(i + 1).ok_or(format!("{} 다음에 경로가 필요함", raw[i]))?.clone();
+            match raw[i].as_str() {
+                "--measure-out" => measure_out = Some(value),
+                "--bacon-file" => bacon_file = Some(value),
+                _ => python_app = Some(value),
+            }
+            i += 2;
         } else if raw[i] == "--guide" {
             guide = true;
             i += 1;
@@ -43,7 +60,15 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
         }
     }
     match positional.as_slice() {
-        [command, path] => Ok(Args { command: command.clone(), path: path.clone(), threads, guide }),
+        [command, path] => Ok(Args {
+            command: command.clone(),
+            path: path.clone(),
+            threads,
+            guide,
+            measure_out,
+            bacon_file,
+            python_app,
+        }),
         _ => Err(String::from(USAGE)),
     }
 }
@@ -59,13 +84,24 @@ fn main() -> ExitCode {
     };
     match args.command.as_str() {
         "bench" => bench(&args),
-        "run" if args.guide => tui_result(claims::tui::run_tutorial(&args.path, args.threads)),
-        "run" => tui_result(claims::tui::run_dashboard(&args.path, args.threads)),
-        "tutorial" => tui_result(claims::tui::run_tutorial(&args.path, args.threads)),
+        "run" if args.guide => tui_result(claims::tui::run_tutorial(&tui_options(&args))),
+        "run" => tui_result(claims::tui::run_dashboard(&tui_options(&args))),
+        "tutorial" => tui_result(claims::tui::run_tutorial(&tui_options(&args))),
         _ => {
             eprintln!("{}", USAGE);
             ExitCode::from(2)
         }
+    }
+}
+
+fn tui_options(args: &Args) -> claims::tui::TuiOptions {
+    let pick = |v: &Option<String>, default: PathBuf| v.as_ref().map(PathBuf::from).unwrap_or(default);
+    claims::tui::TuiOptions {
+        path: args.path.clone(),
+        threads: args.threads,
+        measure_out: pick(&args.measure_out, std::env::temp_dir().join("claims-measure")),
+        bacon_file: pick(&args.bacon_file, PathBuf::from("rust/.bacon-locations")),
+        python_app: pick(&args.python_app, PathBuf::from("python/app.py")),
     }
 }
 

@@ -37,6 +37,29 @@ if demo.enabled("double-pay") and not notify(payment):
 | Rust | `cargo build --release --features demo-double-pay` (또는 `#[cfg(feature = "demo-double-pay")]` 줄을 지움) | 플래그 없이 빌드 |
 | Python | `bench`에 `--demo double-pay`를 붙임 | 붙이지 않음 |
 
+### bacon 화면으로 보여 주기 (후속 01)
+
+`sh demo/start.sh`로 띄운 화면에서는 빌드 명령 없이 **주석 한 줄**로 켜고 끕니다. 오른쪽 위 칸의 bacon(저장할 때마다 `cargo check`를 다시 돌리는 도구)과 왼쪽 앱의 "컴파일러 상태" 칸에 에러가 바로 뜹니다.
+
+- 켜는 줄: `rust/src/process.rs` 72번 줄 `// let again = approved.pay(); tally.record_payment(&again); // [장면 1] ...`
+- 오른쪽 아래 칸에서 `python3 -I demo/toggle.py 1 on` (편집기에서 줄 맨 앞 `// `를 지우고 저장해도 됨)
+- 보이는 것(2026-12-07 이 컴퓨터에서 캡처, 160x45 화면):
+
+  ```text
+  bacon:  rust  check  1 error
+          error[E0382]: use of moved value: `approved`
+             --> src/process.rs:72:25
+  앱:     에러 1개, 경고 0개 (3초 전 검사)
+          error E0382 src/process.rs:72:25 use of moved value: `approved`
+  ```
+
+  bacon의 note가 가리키는 `pay(self)`는 최신 `main`에서 `src/model.rs` 141번 줄입니다(위 본문의 140번은 `scene-1` 태그 기준).
+- 끄기: `python3 -I demo/toggle.py 1 off` → 앱에 `에러 0개, 경고 0개 (...). 컴파일 통과.`
+
+이 한 줄은 feature 블록과 달리 `notify` 실패 조건 없이 바로 두 번째 `pay()`를 부릅니다. 컴파일러 입장에서는 같은 실수(이동한 값을 다시 씀)라서 같은 E0382가 납니다.
+
+`toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 README의 bacon 절). 편집기로 직접 고쳤는데 bacon 칸이 그대로라면 오른쪽 아래 칸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.
+
 ## 진행
 
 1. 코드 두 조각을 화면에 나란히 띄웁니다. "두 언어에 같은 실수를 넣었습니다"라고 말합니다.

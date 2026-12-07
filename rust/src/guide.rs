@@ -57,3 +57,19 @@ pub const OUTRO: Guide = Guide {
     rust: "다음: tutorial/ 폴더의 장별 문서와 demo/ 폴더의 장면 대본.",
     python: "같은 튜토리얼을 python3 -I python/app.py tutorial <csv>로 실행해 비교해 보세요.",
 };
+
+/// 속도 측정 화면 문구 (hyperfine이 있을 때). 칸 이름은 그대로 "지금 / Rust / Python"이다.
+pub const MEASURE: Guide = Guide {
+    title: "hyperfine 측정",
+    now: "hyperfine이 명령마다 1번 미리 돌려 버리고(warmup: 첫 실행은 파일을 디스크에서 읽느라 느림) 5번 더 돌려 평균과 표준편차(흔들림 폭)를 냅니다.",
+    rust: "막대는 프로세스 시작 + 파일 읽기 + 처리를 더한 전체 시간입니다.",
+    python: "GIL 때문에 스레드를 늘려도 그대로입니다. 순수 Python 반복문 기준이라 pandas 등을 쓰면 차이가 줄어듭니다.",
+};
+
+/// 속도 측정 화면 문구 (hyperfine이 없어 자체 bench로 대신할 때).
+pub const MEASURE_FALLBACK: Guide = Guide {
+    title: "자체 bench 측정 (hyperfine 없음)",
+    now: "hyperfine을 찾지 못해 bench를 직접 1번 버리고 5번 돌려 평균과 표준편차(흔들림 폭)를 냅니다.",
+    rust: "막대는 bench가 스스로 잰 파일 읽기 + 처리 시간입니다. 프로세스 시작 시간은 빠집니다.",
+    python: "GIL 때문에 스레드를 늘려도 그대로입니다. 순수 Python 반복문 기준이라 pandas 등을 쓰면 차이가 줄어듭니다.",
+};

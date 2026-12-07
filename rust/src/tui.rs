@@ -3,8 +3,10 @@
 //! 화면을 그리는 스레드(이 파일의 반복문)와 일하는 스레드(run_parallel)는 따로 돈다.
 //! 둘은 `Arc<Progress>`로 진행 상황을 나눠 본다. Arc는 "여러 스레드가 함께 가지는 소유권"이다.
 
+use std::cell::Cell;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -15,8 +17,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Gauge, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 
+use crate::bacon::{is_running, read_status, CompilerStatus};
+use crate::bench_runner::{self, MeasureState, Method};
 use crate::comma;
-use crate::guide::{Guide, INTRO, OUTRO, STEPS};
+use crate::guide::{Guide, INTRO, MEASURE, MEASURE_FALLBACK, OUTRO, STEPS};
 use crate::model::Verdict;
 use crate::parallel::{run_parallel, ParallelResult, Progress};
 use crate::parse::{data_lines, parse_line, ParseError};
@@ -70,6 +74,25 @@ impl Job {
     }
 }
 
+/// 화면(TUI) 설정. main.rs가 명령줄에서 채운다.
+pub struct TuiOptions {
+    pub path: String,
+    pub threads: usize,
+    /// hyperfine 결과(JSON, 로그)를 둘 폴더
+    pub measure_out: PathBuf,
+    /// bacon이 내보내는 위치 파일
+    pub bacon_file: PathBuf,
+    /// Python 판 진입점 (측정할 때 씀)
+    pub python_app: PathBuf,
+}
+
+/// 지금 보고 있는 화면. Tab으로 바꾼다.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Dashboard,
+    Measure,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Run,
@@ -78,8 +101,15 @@ enum Mode {
 
 struct App {
     mode: Mode,
+    view: View,
     path: String,
     threads: usize,
+    measure_out: PathBuf,
+    bacon_file: PathBuf,
+    python_app: PathBuf,
+    measure: Option<Arc<Mutex<MeasureState>>>,
+    /// bacon이 떠 있는지 마지막으로 확인한 시각과 결과 (1초에 한 번만 확인)
+    bacon_alive: Cell<Option<(Instant, bool)>>,
     /// 튜토리얼 단계. 0 = 시작 화면, 1..=5 = 단계, 6 = 끝.
     step: usize,
     text: Option<Arc<String>>,
@@ -89,15 +119,16 @@ struct App {
     quit: bool,
 }
 
-pub fn run_dashboard(path: &str, threads: usize) -> std::io::Result<()> {
-    let mut app = App::new(Mode::Run, path, threads);
+pub fn run_dashboard(opts: &TuiOptions) -> std::io::Result<()> {
+    let mut app = App::new(Mode::Run, opts);
+    let threads = opts.threads;
     app.job = Some(Job::spawn(app.path.clone(), None, threads));
     app.work_title = String::from("최근 오류");
     run_app(app)
 }
 
-pub fn run_tutorial(path: &str, threads: usize) -> std::io::Result<()> {
-    run_app(App::new(Mode::Tutorial, path, threads))
+pub fn run_tutorial(opts: &TuiOptions) -> std::io::Result<()> {
+    run_app(App::new(Mode::Tutorial, opts))
 }
 
 fn run_app(mut app: App) -> std::io::Result<()> {
@@ -126,11 +157,17 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<
 }
 
 impl App {
-    fn new(mode: Mode, path: &str, threads: usize) -> App {
+    fn new(mode: Mode, opts: &TuiOptions) -> App {
         App {
             mode,
-            path: path.to_string(),
-            threads,
+            view: View::Dashboard,
+            path: opts.path.clone(),
+            threads: opts.threads,
+            measure_out: opts.measure_out.clone(),
+            bacon_file: opts.bacon_file.clone(),
+            python_app: opts.python_app.clone(),
+            measure: None,
+            bacon_alive: Cell::new(None),
             step: 0,
             text: None,
             job: None,
@@ -144,6 +181,23 @@ impl App {
         if ctrl_c || matches!(code, KeyCode::Char('q') | KeyCode::Esc) {
             self.quit = true;
             return;
+        }
+        if code == KeyCode::Tab {
+            self.view = match self.view {
+                View::Dashboard => View::Measure,
+                View::Measure => View::Dashboard,
+            };
+            return;
+        }
+        if code == KeyCode::Char('b') {
+            self.view = View::Measure;
+            if !self.measuring() {
+                self.start_measure();
+            }
+            return;
+        }
+        if self.view == View::Measure {
+            return; // 측정 화면에서는 b, Tab, q만 쓴다
         }
         let job_done = self.job.as_ref().is_none_or(|j| j.is_done());
         match self.mode {
@@ -160,6 +214,21 @@ impl App {
                 }
             }
         }
+    }
+
+    fn measuring(&self) -> bool {
+        self.measure.as_ref().is_some_and(|m| !m.lock().expect("잠금이 오염됨").finished)
+    }
+
+    /// 측정을 새로 시작한다. 이 프로그램 자신(current_exe)과 Python 판을 hyperfine으로 잰다.
+    fn start_measure(&mut self) {
+        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("claims"));
+        self.measure = Some(bench_runner::spawn(
+            exe,
+            self.python_app.clone(),
+            self.path.clone(),
+            self.measure_out.clone(),
+        ));
     }
 
     /// 튜토리얼 단계에 들어갈 때 그 단계의 기능을 실제로 실행한다.
@@ -296,6 +365,12 @@ impl App {
     }
 
     fn guide(&self) -> &'static Guide {
+        if self.view == View::Measure {
+            let fallback = self.measure.as_ref().is_some_and(|m| {
+                m.lock().expect("잠금이 오염됨").method == Some(Method::SelfBench)
+            });
+            return if fallback { &MEASURE_FALLBACK } else { &MEASURE };
+        }
         match self.mode {
             Mode::Tutorial => match self.step {
                 0 => &INTRO,
@@ -311,29 +386,233 @@ impl App {
     }
 
     fn draw(&self, frame: &mut Frame) {
-        let [title, gauge, middle, work, guide, help] = Layout::vertical([
+        let [title, gauge, body, compiler, guide, help] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(3),
-            Constraint::Length(8),
-            Constraint::Min(4),
+            Constraint::Min(12),
+            Constraint::Length(5),
             Constraint::Length(7),
             Constraint::Length(1),
         ])
         .areas(frame.area());
-        let [counts, threads] =
-            Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(middle);
 
         self.draw_title(frame, title);
-        self.draw_gauge(frame, gauge);
-        self.draw_counts(frame, counts);
-        self.draw_threads(frame, threads);
-        self.draw_work(frame, work);
+        match self.view {
+            View::Dashboard => {
+                let [middle, work] = Layout::vertical([Constraint::Length(8), Constraint::Min(4)]).areas(body);
+                let [counts, threads] =
+                    Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(middle);
+                self.draw_gauge(frame, gauge);
+                self.draw_counts(frame, counts);
+                self.draw_threads(frame, threads);
+                self.draw_work(frame, work);
+            }
+            View::Measure => {
+                self.draw_measure_gauge(frame, gauge);
+                self.draw_measure(frame, body);
+            }
+        }
+        self.draw_compiler(frame, compiler);
         self.draw_guide(frame, guide);
         self.draw_help(frame, help);
     }
 
+    fn draw_measure_gauge(&self, frame: &mut Frame, area: Rect) {
+        let (ratio, label) = match &self.measure {
+            None => (0.0, String::from("b를 누르면 측정을 시작합니다")),
+            Some(m) => {
+                let s = m.lock().expect("잠금이 오염됨");
+                let ratio = s.done_steps as f64 / s.total_steps.max(1) as f64;
+                let label = if let Some(e) = &s.error {
+                    format!("측정 실패: {}", e)
+                } else if s.finished {
+                    format!("측정 끝 {}/{}개 명령, 걸린 시간 {:.1}초", s.done_steps, s.total_steps, s.elapsed())
+                } else {
+                    format!(
+                        "측정 중 {}/{}: {} 실행 중  경과 {:.1}초",
+                        s.done_steps + 1,
+                        s.total_steps,
+                        s.current,
+                        s.elapsed()
+                    )
+                };
+                (ratio, label)
+            }
+        };
+        let gauge = Gauge::default()
+            .block(Block::bordered().title(" 측정 진행 "))
+            .gauge_style(Style::new().fg(Color::Blue).bg(Color::DarkGray))
+            .ratio(ratio.clamp(0.0, 1.0))
+            .label(label);
+        frame.render_widget(gauge, area);
+    }
+
+    /// 측정 결과: 명령마다 평균 막대와 흔들림 폭(평균 ± 표준편차), 그리고 "Rust가 몇 배".
+    fn draw_measure(&self, frame: &mut Frame, area: Rect) {
+        let block = Block::bordered().title(" 속도 측정 (b 다시 측정, Tab 대시보드) ");
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        let Some(m) = &self.measure else {
+            let lines = vec![
+                Line::from("b를 누르면 두 구현 x 스레드 1/4/8 = 명령 6개를 잽니다."),
+                Line::from(format!("hyperfine이 있으면 hyperfine --warmup {} --runs {}로, 없으면 자체 bench로 잽니다.", bench_runner::WARMUP, bench_runner::RUNS)),
+                Line::from("Python 쪽이 오래 걸려 전체 30초 안팎이 걸립니다(이 컴퓨터 기준). 측정 중에는 파일을 고치지 마세요."),
+            ];
+            frame.render_widget(Paragraph::new(lines), inner);
+            return;
+        };
+        let s = m.lock().expect("잠금이 오염됨").clone();
+        let mut lines = Vec::new();
+        let method = match &s.method {
+            Some(Method::Hyperfine(v)) => format!(
+                "방법: {} --warmup {} --runs {}  (프로세스 시작 + 파일 읽기 + 처리 전체 시간)",
+                v,
+                bench_runner::WARMUP,
+                bench_runner::RUNS
+            ),
+            Some(Method::SelfBench) => format!(
+                "방법: hyperfine 없음 -> 자체 bench로 대신 (1번 버리고 {}번, 파일 읽기 + 처리, 프로세스 시작 제외)",
+                bench_runner::RUNS
+            ),
+            None => String::from("방법: 확인 중"),
+        };
+        lines.push(Line::from(Span::styled(method, Style::new().fg(Color::Cyan))));
+        lines.push(Line::from(format!("입력: {}", self.path)));
+        lines.push(Line::from(format!("결과 폴더: {}", s.out_dir.display())));
+        lines.push(Line::from(""));
+
+        let scale = s.rows.iter().map(|r| r.mean + r.stddev).fold(0.0, f64::max).max(1e-9);
+        for r in &s.rows {
+            // 막대 오른쪽 숫자. 폭이 모자라면 최소/최대를 뺀다.
+            let label = format!("{:<6} 스레드 {} ", r.lang, r.threads);
+            let long = format!(" {:>6.3}초 ±{:.3} (최소 {:.3}, 최대 {:.3})", r.mean, r.stddev, r.min, r.max);
+            let short = format!(" {:>6.3}초 ±{:.3}", r.mean, r.stddev);
+            let width = inner.width as usize;
+            let fixed = |tail: &str| Span::raw(label.clone()).width() + Span::raw(tail.to_string()).width();
+            let tail = if fixed(&long) + 20 <= width { long } else { short };
+            let bar_width = width.saturating_sub(fixed(&tail)).max(5);
+            let cells = |x: f64| ((x / scale) * bar_width as f64).round().max(0.0) as usize;
+            let solid = cells(r.mean - r.stddev).max(1).min(bar_width);
+            let spread = cells(r.mean + r.stddev).max(solid).min(bar_width) - solid;
+            let color = if r.lang == "Rust" { Color::LightRed } else { Color::LightBlue };
+            lines.push(Line::from(vec![
+                Span::styled(label, Style::new().fg(color)),
+                Span::styled("█".repeat(solid), Style::new().fg(color)),
+                Span::styled("▒".repeat(spread), Style::new().fg(color)),
+                Span::raw(" ".repeat(bar_width - solid - spread)),
+                Span::raw(tail),
+            ]));
+        }
+        for _ in s.rows.len()..s.total_steps {
+            lines.push(Line::from(Span::styled("  (기다리는 중)", Style::new().fg(Color::DarkGray))));
+        }
+        lines.push(Line::from(Span::styled(
+            "  █ = 평균 - 표준편차까지, ▒ = 평균 ± 표준편차(흔들림 폭)",
+            Style::new().fg(Color::DarkGray),
+        )));
+        lines.push(Line::from(""));
+
+        let mean_of = |lang: &str, n: usize| s.rows.iter().find(|r| r.lang == lang && r.threads == n).map(|r| r.mean);
+        let mut ratios = Vec::new();
+        for n in bench_runner::THREADS {
+            if let (Some(rs), Some(py)) = (mean_of("Rust", n), mean_of("Python", n)) {
+                ratios.push(format!("스레드 {}: Rust가 {:.1}배 빠름", n, py / rs));
+            }
+        }
+        if !ratios.is_empty() {
+            lines.push(Line::from(Span::styled(
+                ratios.join("   "),
+                Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            )));
+        }
+        let mut scaling = Vec::new();
+        for lang in ["Rust", "Python"] {
+            if let (Some(one), Some(eight)) = (mean_of(lang, 1), mean_of(lang, 8)) {
+                scaling.push(format!("{} 스레드 1 -> 8: {:.2}배", lang, one / eight));
+            }
+        }
+        if !scaling.is_empty() {
+            lines.push(Line::from(scaling.join("   ")));
+        }
+        if let Some(e) = &s.error {
+            lines.push(Line::from(Span::styled(format!("오류: {}", e), Style::new().fg(Color::Red))));
+        }
+        frame.render_widget(Paragraph::new(lines), inner);
+    }
+
+    /// bacon이 내보낸 .bacon-locations를 읽어 컴파일러 상태를 보여 준다.
+    fn bacon_running(&self) -> bool {
+        match self.bacon_alive.get() {
+            Some((at, alive)) if at.elapsed().as_secs_f64() < 1.0 => alive,
+            _ => {
+                let alive = is_running(&self.bacon_file);
+                self.bacon_alive.set(Some((Instant::now(), alive)));
+                alive
+            }
+        }
+    }
+
+    fn draw_compiler(&self, frame: &mut Frame, area: Rect) {
+        let mut lines = Vec::new();
+        let running = self.bacon_running();
+        let border = match read_status(&self.bacon_file) {
+            CompilerStatus::Missing => {
+                lines.push(Line::from(format!(
+                    "bacon 꺼짐: {} 파일이 없습니다. sh demo/start.sh로 띄우면 여기에 컴파일 결과가 나옵니다.",
+                    self.bacon_file.display()
+                )));
+                Color::DarkGray
+            }
+            CompilerStatus::Checked { age, diags } => {
+                let errors = diags.iter().filter(|d| d.kind == "error").count();
+                let warnings = diags.len() - errors;
+                let when = if running {
+                    format!("{}초 전 검사", age.as_secs())
+                } else {
+                    format!("bacon 꺼짐, {}초 전 마지막 검사 결과", age.as_secs())
+                };
+                if diags.is_empty() {
+                    lines.push(Line::from(Span::styled(
+                        format!("에러 0개, 경고 0개 ({}). 컴파일 통과.", when),
+                        Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+                    )));
+                } else {
+                    let color = if errors > 0 { Color::Red } else { Color::Yellow };
+                    lines.push(Line::from(Span::styled(
+                        format!("에러 {}개, 경고 {}개 ({})", errors, warnings, when),
+                        Style::new().fg(color).add_modifier(Modifier::BOLD),
+                    )));
+                    let room = (area.height as usize).saturating_sub(3);
+                    for d in diags.iter().take(room) {
+                        lines.push(Line::from(format!(
+                            "{} {} {}:{}:{} {}",
+                            d.kind,
+                            d.code.as_deref().unwrap_or("-"),
+                            d.path,
+                            d.line,
+                            d.column,
+                            d.message
+                        )));
+                    }
+                    if diags.len() > room {
+                        lines.push(Line::from(format!("... 외 {}개", diags.len() - room)));
+                    }
+                }
+                if errors > 0 { Color::Red } else { Color::Green }
+            }
+        };
+        let block = Block::bordered()
+            .title(" 컴파일러 상태 (bacon) ")
+            .border_style(Style::new().fg(border));
+        frame.render_widget(Paragraph::new(lines).block(block), area);
+    }
+
     fn draw_title(&self, frame: &mut Frame, area: Rect) {
-        let mut text = format!(" Rust 청구 처리기 | {} | 스레드 {}", self.path, self.threads);
+        let view = match self.view {
+            View::Dashboard => "대시보드",
+            View::Measure => "속도 측정",
+        };
+        let mut text = format!(" Rust 청구 처리기 [{}] | {} | 스레드 {}", view, self.path, self.threads);
         if self.mode == Mode::Tutorial {
             let step = match self.step {
                 0 => String::from("시작"),
@@ -465,12 +744,14 @@ impl App {
 
     fn draw_help(&self, frame: &mut Frame, area: Rect) {
         let job_done = self.job.as_ref().is_none_or(|j| j.is_done());
-        let text = match self.mode {
-            Mode::Run if job_done => " r 다시 실행   q 종료",
-            Mode::Run => " 처리 중...   q 종료",
-            Mode::Tutorial if self.step >= 6 => " q 종료",
-            Mode::Tutorial if job_done => " Enter 다음 단계   q 종료",
-            Mode::Tutorial => " 처리가 끝나면 Enter로 넘어갑니다   q 종료",
+        let text = match (self.view, self.mode) {
+            (View::Measure, _) if self.measuring() => " 측정 중...   Tab 대시보드   q 종료",
+            (View::Measure, _) => " b 측정 시작(다시)   Tab 대시보드   q 종료",
+            (_, Mode::Run) if job_done => " r 다시 실행   b 속도 측정   Tab 측정 화면   q 종료",
+            (_, Mode::Run) => " 처리 중...   b 속도 측정   q 종료",
+            (_, Mode::Tutorial) if self.step >= 6 => " b 속도 측정   q 종료",
+            (_, Mode::Tutorial) if job_done => " Enter 다음 단계   b 속도 측정   q 종료",
+            (_, Mode::Tutorial) => " 처리가 끝나면 Enter로 넘어갑니다   q 종료",
         };
         frame.render_widget(Paragraph::new(text).style(Style::new().fg(Color::Gray)), area);
     }

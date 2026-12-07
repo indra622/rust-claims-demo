@@ -4,13 +4,15 @@ Python을 조금 아는 Rust 입문자를 위한 데모입니다. 같은 보험 
 
 - 기능 하나를 쓸 때마다 안내가 나옵니다: 앱 안의 `tutorial` 모드(안내 패널)와 장별 문서(`tutorial/`).
 - 라이브 데모 장면 4개는 플래그 하나로 켭니다: 대본은 `demo/`.
+- `sh demo/start.sh` 하나로 발표 화면을 띄웁니다: 왼쪽 앱, 오른쪽 위 bacon(컴파일러 검사), 오른쪽 아래 조작용 셸. 앱에서 `b`를 누르면 hyperfine 속도 측정이 돌고 막대로 그려집니다.
 - 두 구현은 같은 입력에서 집계 결과(상태별 건수, 지급 총액, 오류 종류별 건수)가 **정확히 같습니다**. 금액은 원 단위 정수로만 다룹니다.
 
 ## 준비물
 
 - Rust: rustc, cargo 1.96.1에서 확인. 의존 crate는 `ratatui` 하나(crossterm 백엔드만 켬).
 - Python: 3.14.6에서 확인. **표준 라이브러리만** 씁니다(화면은 `curses`). pip 설치가 필요 없습니다.
-- 터미널: 가로 100칸, 세로 30줄 이상을 권장합니다.
+- 터미널: 앱만 띄울 때는 가로 100칸, 세로 30줄 이상. `demo/start.sh` 발표 화면은 가로 160칸, 세로 45줄 이상(160x45와 200x55에서 확인).
+- 발표 화면용(선택): tmux(3.6a에서 확인), bacon(3.26.0), hyperfine(2.0.0). hyperfine이 없으면 앱이 자체 측정으로 대신하고, bacon이 없으면 그 칸에 안내만 나옵니다.
 
 ## 빠르게 시작하기
 
@@ -35,11 +37,14 @@ python3 -I python/app.py bench data/claims.csv --threads 4
 | `run <csv> --threads N` | 대시보드. 진행 막대, 초당 처리 건수, 상태별 건수, 지급 총액, 스레드별 처리량, 최근 오류, 안내 패널 |
 | `tutorial <csv> --threads N` | 기능 하나씩 실행하며 안내 패널에 "지금 일어나는 일 / Rust 개념 / Python과의 차이"를 보여 줌. `run --guide`도 같음 |
 | `bench <csv> --threads N` | 화면 없이 결과와 측정값(읽기 시간, 처리 시간, 초당 처리 건수, 최대 메모리)만 출력 |
+| (Rust `run`/`tutorial` 안에서 `b`) | 속도 측정 화면. hyperfine으로 두 구현 x 스레드 1/4/8을 재고 평균, 흔들림 폭, "Rust가 몇 배"를 보여 줌. `Tab`으로 대시보드와 오감 |
 
 - Rust: `rust/target/release/claims <명령> ...`
 - Python: `python3 -I python/app.py <명령> ...`
 - `--threads`를 빼면 4입니다.
-- 키: `q` 또는 `Esc` 끝내기, `tutorial`에서 `Enter`(또는 `Space`, `→`) 다음 단계, `run`에서 `r` 다시 실행.
+- 키: `q` 또는 `Esc` 끝내기, `tutorial`에서 `Enter`(또는 `Space`, `→`) 다음 단계, `run`에서 `r` 다시 실행. Rust 화면만: `b` 속도 측정, `Tab` 화면 바꾸기.
+- Rust 화면의 추가 옵션: `--measure-out 폴더`(측정 결과 JSON, 기본은 임시 폴더 아래 `claims-measure`), `--bacon-file 파일`(기본 `rust/.bacon-locations`), `--python-app 파일`(기본 `python/app.py`). 기본값은 저장소 맨 위 폴더에서 실행한다고 보고 정했습니다.
+- Rust 화면 아래쪽 "컴파일러 상태" 칸은 bacon이 내보낸 `rust/.bacon-locations`를 읽어 에러 수와 위치를 보여 줍니다(아래 "발표 화면" 절).
 
 `bench` 마지막의 `RESULT` 줄이 두 구현에서 같으면 집계 결과가 같다는 뜻입니다.
 
@@ -63,15 +68,69 @@ RESULT lines=1000000 paid=905190 paid_total=2019151726820 rejected=79754 review=
 3. 금액이 상품별 기준(실손 300만, 자동차 2,000만, 상해 1,000만, 화재 5,000만 원)을 넘으면 **정밀 심사**.
 4. 나머지는 **지급**.
 
+## 발표 화면 (tmux + bacon + hyperfine)
+
+```sh
+sh demo/start.sh                 # data/claims.csv를 쓰고, 없으면 만든다
+sh demo/start.sh 다른.csv         # 다른 입력
+THREADS=4 sh demo/start.sh       # 앱의 스레드 수 (기본 8)
+```
+
+`start.sh`가 하는 일:
+
+1. Rust를 `--release`로 빌드하고 `cargo check`를 한 번 돌려 둡니다. bacon의 첫 검사가 의존 crate 컴파일로 오래 걸리지 않게 하려는 것입니다(이 컴퓨터에서 의존 crate를 처음 빌드하는 동안 bacon 화면이 멈춘 적이 있음).
+2. tmux 세션 `claims-demo`를 만들고 창 하나를 세 칸으로 나눕니다.
+
+```text
++---------------------------+----------------------+
+|                           | bacon (rust/ 감시)    |
+|  앱 대시보드 (Rust TUI)     +----------------------+
+|  b: hyperfine 측정         | 조작용 셸              |
+|                           | (장면 토글, hyperfine) |
++---------------------------+----------------------+
+```
+
+- 이미 세션이 있으면 새로 만들지 않고 알려 줍니다. 닫기: `tmux kill-session -t claims-demo`
+- `CARGO_TARGET_DIR`를 정해 두었으면 그 아래 실행 파일과 빌드 결과를 씁니다. 세 칸 모두에 같은 값을 넘깁니다.
+- `MEASURE_OUT=폴더`로 hyperfine 결과 위치를 정할 수 있습니다.
+
+### bacon: 저장하면 바로 컴파일러 검사
+
+bacon은 폴더를 감시하다가 파일이 바뀌면 `cargo check`를 다시 돌려 에러를 보여 주는 도구입니다. 설정은 `rust/bacon.toml`입니다.
+
+- 기본 작업은 `check`(`cargo check`). bacon 칸에서 `?`를 누르면 단축키가 나옵니다.
+- 검사가 끝날 때마다 에러 위치를 `rust/.bacon-locations`에 내보냅니다(bacon 3.26의 `[exports.locations]`). 에러가 없으면 빈 파일입니다. 한 줄에 "항목 번호, 종류, 경로, 줄, 칸, 메시지, 문맥"을 탭으로 나눠 씁니다. 내보내기 형식에는 에러 코드 칸이 없어서, 앱은 문맥 끝의 `rustc --explain E0382` 문장에서 코드를 찾습니다.
+- 앱의 "컴파일러 상태" 칸은 이 파일을 읽어 `에러 0개, 경고 0개 (3초 전 검사). 컴파일 통과.` 또는 `error E0382 src/process.rs:72:25 use of moved value: ...`처럼 보여 줍니다. bacon이 꺼져 있으면(`rust/.bacon.socket`에 접속이 안 되면) "bacon 꺼짐, 마지막 검사 결과"라고 붙입니다.
+- `listen = true`로 `bacon --send rerun`(지금 다시 검사)을 받습니다.
+
+장면 1, 2, 4는 **주석 한 줄**로 켜고 끕니다. 각 줄 끝에 `[장면 N] 이 줄의 주석을 풀면` 표시가 있습니다.
+
+| 장면 | 줄 (최신 `main`) | 켜면 |
+|---|---|---|
+| 1 이중 지급 | `rust/src/process.rs` 72번 줄 | E0382 한 곳 |
+| 2 보류 상태 | `rust/src/model.rs` 113번 줄 | E0004 두 곳 (`process.rs`, `tui.rs`) |
+| 4 데이터 경쟁 | `rust/src/lib.rs` 13번 줄 | E0499 한 곳 (`race_demo.rs`) |
+
+```sh
+python3 -I demo/toggle.py 1 on     # 켜기 (2, 4도 같음)
+python3 -I demo/toggle.py 1 off    # 끄기
+python3 -I demo/toggle.py status   # 세 줄의 상태
+```
+
+편집기에서 줄 맨 앞 `// `를 지우고 저장해도 됩니다. 기존 cargo feature 방식(`--features demo-double-pay` 등)도 그대로 남아 있습니다.
+
+**주의 (이 컴퓨터에서 확인한 것):** bacon 3.26.0의 파일 감시만으로는 저장을 자주 놓쳤습니다. 기본 감시 방식에서 줄을 켜고 끄는 저장 12번 중 3번은 40초 안에 다시 검사하지 않았고, 반응한 경우도 4~16초가 걸렸습니다. 외장 디스크가 아닌 내장 디스크의 복사본에서도 비슷했고, `file_watch_strategy`를 `parent_dir`, `file`, `file_poll`로 바꿔 한두 번씩 시험해 봤지만 나아지지 않았습니다. 파일을 제자리에서 고치는 저장(`touch` 포함)은 거의 못 잡고, 새 파일 생성은 잡았습니다. 그래서 `toggle.py`는 (1) 임시 파일에 쓰고 이름을 바꾸는 방식으로 저장하고 (2) `bacon --send rerun`을 보냅니다. 이렇게 하면 18번 모두 0.8초 안에 결과가 바뀌었습니다. 편집기로 직접 고쳤는데 bacon이 그대로라면 `(cd rust && bacon --send rerun)`을 실행하세요. 원인(macOS 파일 이벤트와 bacon 감시의 궁합인지)은 밝히지 못했습니다.
+
 ## 데모 진행 순서 (약 30분)
 
 | 순서 | 내용 | 시간 | 준비 |
 |---|---|---|---|
+| 0 | (시작 전) `sh demo/start.sh`로 발표 화면 띄우기 | | tmux, bacon, hyperfine |
 | 1 | 소개: 규칙 4줄, 두 구현이 같은 결과를 낸다는 것(`RESULT` 줄 비교) | 3분 | `data/claims.csv`, Rust 빌드 |
 | 2 | Rust `tutorial` 모드로 5단계를 넘기며 설명. 같은 단계를 Python `tutorial`로 한 번 보여 줌 | 8분 | 터미널 두 개 |
 | 3 | 장면 1: 이중 지급 | 4분 | [대본](demo/scene-1-double-pay.md) |
 | 4 | 장면 2: "보류" 상태 추가 | 4분 | [대본](demo/scene-2-hold-state.md) |
-| 5 | 장면 3: 스레드 1/4/8 비교 | 4분 | [대본](demo/scene-3-parallel.md) |
+| 5 | 장면 3: 스레드 1/4/8 비교 (앱에서 `b`, hyperfine 약 30초) | 4분 | [대본](demo/scene-3-parallel.md) |
 | 6 | 장면 4: 데이터 경쟁 | 5분 | [대본](demo/scene-4-data-race.md) |
 | 7 | 정리와 질문 | 2분 | |
 
@@ -86,7 +145,7 @@ RESULT lines=1000000 paid=905190 paid_total=2019151726820 rejected=79754 review=
 | 3 병렬 처리 | `scene-3` | `sh demo/run-scene-3.sh data/claims.csv rust/target/release/claims` | (같은 스크립트) | 05, 07 |
 | 4 데이터 경쟁 | `scene-4` | `cargo build --release --features demo-race` → E0499 | `bench ... --demo race` (비교: `--demo race-plain`) | 05, 06 |
 
-장면을 본 뒤에는 플래그 없이 `cargo build --release`를 다시 실행해 두세요.
+장면을 본 뒤에는 플래그 없이 `cargo build --release`를 다시 실행해 두세요. 발표 화면에서는 플래그 대신 위 "발표 화면" 절의 주석 한 줄 토글(`demo/toggle.py`)을 쓰면 bacon 칸과 앱에 바로 보입니다.
 
 ## 튜토리얼 목차
 
@@ -122,12 +181,12 @@ RESULT lines=1000000 paid=905190 paid_total=2019151726820 rejected=79754 review=
 python3 -I tools/measure.py --csv data/claims.csv --rust-bin rust/target/release/claims --out measure-out
 ```
 
-hyperfine이 설치되어 있다면 프로세스 시작까지 포함한 시간을 이렇게 잴 수도 있습니다(선택, 이 컴퓨터에서는 실행하지 않음).
+### hyperfine으로 잰 전체 시간 (후속 01)
 
-```sh
-hyperfine --warmup 1 'rust/target/release/claims bench data/claims.csv --threads 8' \
-                     'python3 -I python/app.py bench data/claims.csv --threads 8'
-```
+- 조건: 위와 같은 기계와 입력, hyperfine 2.0.0 `--warmup 1 --runs 5`, 2026-12-07. 앱에서 `b`로 잼(앱과 bacon은 대기 중). 프로세스 시작부터 끝까지의 벽시계 시간입니다.
+- 평균(± 표준편차): Rust 1스레드 0.178초(±0.001), 8스레드 0.082초(±0.004). Python 1스레드 1.402초(±0.010), 8스레드 1.362초(±0.016)
+- 같은 스레드 수끼리 Rust가 7.9배(1), 14.8배(4), 16.5배(8) 빨랐습니다. 같은 날 한 번 더 재면 7.6 / 15.4 / 19.6배였습니다. 배수는 실행마다 꽤 흔들립니다.
+- Rust 8스레드가 전체 시간으로는 2.16배만 빨라지는 것은 파일 읽기와 프로세스 시작이 스레드로 나뉘지 않기 때문입니다. 자세한 표는 [07장](tutorial/07-measure.md).
 
 ## 테스트
 
@@ -141,8 +200,9 @@ python3 -I -m unittest discover -s python/tests -t python
 | 경로 | 내용 |
 |---|---|
 | `data/gen.py` | 데이터 생성기(시드 고정, `--count`로 건수 지정, 깨진 줄 섞기). 만든 CSV는 저장소에 넣지 않음 |
-| `rust/src/` | `model.rs`(타입, 상태 전이), `parse.rs`, `process.rs`, `parallel.rs`, `tui.rs`, `guide.rs`(안내 문구), `measure.rs`, `race_demo.rs`(장면 4) |
+| `rust/src/` | `model.rs`(타입, 상태 전이), `parse.rs`, `process.rs`, `parallel.rs`, `tui.rs`, `guide.rs`(안내 문구), `measure.rs`, `race_demo.rs`(장면 4), `bench_runner.rs`(앱 안 hyperfine 측정), `bacon.rs`(bacon 내보내기 읽기) |
 | `python/` | `app.py`(진입점), `claims/` 아래 같은 이름의 모듈, `claims/demo.py`(장면 스위치), `claims/race.py`(장면 4), `tests/` |
 | `tutorial/` | 장별 문서 01~07 |
-| `demo/` | 장면 1~4 대본, `run-scene-3.sh` |
+| `demo/` | 장면 1~4 대본, `run-scene-3.sh`, `start.sh`(발표 화면), `panel-help.sh`(조작 칸 안내), `toggle.py`(장면 줄 토글) |
+| `rust/bacon.toml` | bacon 설정(`check` 작업, 위치 내보내기, `listen`) |
 | `tools/measure.py` | 반복 측정과 결과 일치 확인 |

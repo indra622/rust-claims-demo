@@ -40,6 +40,27 @@ ledger.paid_total = current + payment.amount         # 3. 총액 쓰기
 
 Python `bench`는 정상 결과(스레드별 집계표의 합)를 먼저 내고, 같은 데이터로 잘못된 코드를 한 번 더 돌려 두 총액을 비교합니다.
 
+### bacon 화면으로 보여 주기 (후속 01)
+
+`sh demo/start.sh`로 띄운 화면에서는 빌드 명령 없이 **주석 한 줄**로 켜고 끕니다. 오른쪽 위 칸의 bacon(저장할 때마다 `cargo check`를 다시 돌리는 도구)과 왼쪽 앱의 "컴파일러 상태" 칸에 에러가 바로 뜹니다.
+
+- 켜는 줄: `rust/src/lib.rs` 13번 줄 `// pub mod race_demo; // [장면 4] ...` (모듈을 컴파일 대상에 넣음)
+- 오른쪽 아래 칸에서 `python3 -I demo/toggle.py 4 on`
+- 보이는 것(2026-12-07 캡처):
+
+  ```text
+  bacon:  rust  check  1 error
+          error[E0499]: cannot borrow `paid_total` as mutable more than once at a time
+             --> src/race_demo.rs:22:25
+  앱:     에러 1개, 경고 0개 (3초 전 검사)
+          error E0499 src/race_demo.rs:22:25 cannot borrow `paid_total` as mutable more than once at a time
+  ```
+
+  (앱 칸이 좁으면 메시지 끝이 잘립니다.)
+- 끄기: `python3 -I demo/toggle.py 4 off`
+
+`toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 README의 bacon 절). 편집기로 직접 고쳤는데 bacon 칸이 그대로라면 오른쪽 아래 칸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.
+
 ## 진행
 
 1. "두 스레드가 같은 총액을 거의 동시에 읽고, 각자 더해서 쓰면 무슨 일이 생길까요?"라고 묻습니다. 칠판에 그립니다.

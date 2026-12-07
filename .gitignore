@@ -5,3 +5,5 @@ data/*.csv
 __pycache__/
 *.pyc
 .DS_Store
+rust/.bacon-locations
+rust/.bacon.socket

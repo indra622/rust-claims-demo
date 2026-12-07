@@ -81,17 +81,46 @@ RESULT lines=1000000 paid=905190 paid_total=2019151726820 rejected=79754 review=
 - Python의 free-threaded 빌드(`python3.14t`)는 GIL 없이 스레드가 동시에 돌 수 있어서 결과가 다를 수 있습니다. 이 컴퓨터에는 없어서 재지 않았습니다.
 - 숫자는 이 기계, 이 날, 이 입력의 값입니다. 다른 기계에서는 다릅니다. 발표 전에 그 자리의 기계에서 `tools/measure.py`를 다시 돌리세요.
 
-## hyperfine이 있다면 (선택)
+## hyperfine으로 재기 (후속 01)
 
-이 프로젝트는 hyperfine 없이 스스로 잽니다. hyperfine이 설치된 컴퓨터라면 프로세스 시작까지 포함한 전체 시간을 이렇게 비교할 수도 있습니다(이 컴퓨터에서는 실행하지 않았습니다).
+위 표는 `bench`가 스스로 잰 값입니다. 후속 01에서 hyperfine을 붙였습니다. hyperfine은 같은 명령을 여러 번 실행해 평균과 표준편차(흔들림 폭)를 내는 도구이고, 프로세스 시작부터 끝까지의 **전체 시간**(벽시계 시간)을 잽니다.
+
+### 앱 안에서
+
+`run` 화면에서 `b`를 누르면 `rust/src/bench_runner.rs`가 hyperfine을 명령 6개(두 구현 x 스레드 1/4/8)에 하나씩 실행합니다. 명령마다 이런 모양입니다.
 
 ```sh
-hyperfine --warmup 1 \
-  'rust/target/release/claims bench data/claims.csv --threads 1' \
-  'rust/target/release/claims bench data/claims.csv --threads 8' \
-  'python3 -I python/app.py bench data/claims.csv --threads 1' \
-  'python3 -I python/app.py bench data/claims.csv --threads 8'
+hyperfine --warmup 1 --runs 5 --style basic --export-json <폴더>/hyperfine-rust-t8.json \
+  --command-name 'Rust threads=8' "'<claims 실행 파일>' 'bench' '<csv>' '--threads' '8'"
 ```
+
+- `--warmup 1`: 1번 먼저 돌려 버립니다. 첫 실행은 파일이 아직 디스크 캐시에 없어 느릴 수 있습니다.
+- `--runs 5`: 5번 재서 평균, 표준편차, 최소, 최대를 냅니다.
+- `--export-json`: 결과를 JSON 파일로 남깁니다. hyperfine 2.0.0의 JSON은 `results[0].summary.time_wall_clock` 아래에 `mean`, `stddev`, `min`, `max`가 있습니다. 앱은 serde 같은 crate를 더하지 않으려고 이 부분만 문자열로 찾아 읽습니다(`wall_clock_section`, `json_number`). 같은 `summary` 안에 `cpu_cycles`의 `mean`도 있어서, 처음에는 그것을 잘못 읽어 "7억 초"가 나왔습니다. 테스트 `reads_hyperfine_2_wall_clock`이 이 실수를 막습니다.
+- hyperfine이 없으면(`hyperfine --version`이 실패하면) bench를 직접 1번 버리고 5번 돌려 `TIMING` 줄의 `total_s`로 대신합니다. 화면에 "hyperfine 없음 -> 자체 bench"라고 나옵니다. 환경 변수 `HYPERFINE=/없는/경로`로 이 경로를 시험할 수 있습니다.
+
+측정은 화면 스레드와 따로 도는 스레드에서 합니다. 둘은 `Arc<Mutex<MeasureState>>`로 진행 상황(몇 번째 명령인지, 끝난 결과 줄)을 나눠 봅니다. 06장의 `Arc<Progress>`와 같은 모양입니다. 다른 프로그램을 실행할 때는 `std::process::Command`를 씁니다.
+
+### 이 컴퓨터에서 잰 값 (hyperfine)
+
+측정 조건: 위 "이 컴퓨터에서 잰 값"과 같은 기계, 같은 입력, hyperfine 2.0.0, `--warmup 1 --runs 5`, 2026-12-07. `demo/start.sh` 화면(160x45)에서 앱의 `b`로 잼. 앱 화면과 bacon은 떠 있지만 대기 중.
+
+| 구현 | 스레드 | 평균(초) | 표준편차 | 최소 | 최대 | 1스레드 대비 |
+|---|---:|---:|---:|---:|---:|---:|
+| Rust | 1 | 0.178 | 0.001 | 0.177 | 0.179 | 1.00배 |
+| Rust | 4 | 0.092 | 0.003 | 0.088 | 0.095 | 1.93배 |
+| Rust | 8 | 0.082 | 0.004 | 0.076 | 0.087 | 2.16배 |
+| Python | 1 | 1.402 | 0.010 | 1.387 | 1.412 | 1.00배 |
+| Python | 4 | 1.364 | 0.011 | 1.350 | 1.379 | 1.03배 |
+| Python | 8 | 1.362 | 0.016 | 1.337 | 1.378 | 1.03배 |
+
+같은 스레드 수끼리 Rust가 7.9배(1), 14.8배(4), 16.5배(8) 빨랐습니다. 같은 날 한 번 더 잰 값(200x55 화면)은 7.6 / 15.4 / 19.6배였습니다. Python 스레드 8이 그 실행에서 ±0.139초로 크게 흔들렸기 때문입니다. **배수는 실행마다 몇 배씩 달라질 수 있으니 대략으로만 읽으세요.**
+
+### 자체 bench 값과 왜 다른가
+
+- 자체 bench 표의 "처리 시간"은 처리 부분만 잽니다. Rust 8스레드가 4.58배 빨라졌습니다.
+- hyperfine은 프로세스 시작, 파일 읽기(Rust 약 0.04초), 끝날 때 메모리 정리까지 더한 전체 시간을 잽니다. 이 부분은 스레드로 나뉘지 않아서 Rust 8스레드가 2.16배에 그칩니다.
+- 자체 bench 표의 "전체 시간"(읽기 + 처리)과 비교하면 Rust는 hyperfine 쪽이 0~0.01초 길고, Python은 0.04~0.09초 깁니다. 그 차이가 프로세스 시작과 끝의 몫입니다. Python 쪽이 큰 것은 인터프리터를 켜고 모듈을 읽는 시간 때문으로 보입니다(따로 재지 않은 추론입니다).
 
 ## 직접 해 볼 것
 

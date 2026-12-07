@@ -69,6 +69,7 @@ pub fn process_claim(claim: Claim, tally: &mut Tally) {
         Verdict::Approve(approved) => {
             let payment = approved.pay(); // approved는 여기서 소비된다
             tally.record_payment(&payment);
+            // let again = approved.pay(); tally.record_payment(&again); // [장면 1] 이 줄의 주석을 풀면 E0382 (같은 승인서로 두 번 지급)
 
             // [장면 1] 알림이 실패하면 지급을 "다시 시도"하는 실수.
             // `cargo build --features demo-double-pay`로 켠다. 컴파일 오류 E0382가 나야 정상이다.
