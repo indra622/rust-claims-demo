@@ -2,7 +2,7 @@
 
 Python을 조금 아는 Rust 입문자를 위한 데모입니다. 같은 보험 청구 처리기를 Rust와 Python으로 한 벌씩 만들었습니다. 2주차까지 배운 **소유권과 이동**이 실제 프로그램에서 어떤 실수를 막아 주는지, 그리고 스레드를 늘렸을 때 두 언어가 어떻게 다른지 눈으로 봅니다.
 
-- 기능 하나를 쓸 때마다 안내가 나옵니다: 앱 안의 `tutorial` 모드(안내 패널)와 장별 문서(`tutorial/`).
+- 기능 하나를 쓸 때마다 안내가 나옵니다: 앱 안의 튜토리얼(대시보드에서 `t`, 안내 패널)과 장별 문서(`tutorial/`).
 - 라이브 데모 장면 4개는 플래그 하나로 켭니다: 대본은 `demo/`.
 - `sh demo/start.sh` 하나로 발표 화면을 띄웁니다: 왼쪽 앱, 오른쪽 위 bacon(컴파일러 검사), 오른쪽 아래 조작용 셸. 앱에서 `b`를 누르면 hyperfine 속도 측정이 돌고 막대로 그려집니다.
 - 두 구현은 같은 입력에서 집계 결과(상태별 건수, 지급 총액, 오류 종류별 건수)가 **정확히 같습니다**. 금액은 원 단위 정수로만 다룹니다.
@@ -35,14 +35,25 @@ python3 -I python/app.py bench data/claims.csv --threads 4
 | 명령 | 하는 일 |
 |---|---|
 | `run <csv> --threads N` | 대시보드. 진행 막대, 초당 처리 건수, 상태별 건수, 지급 총액, 스레드별 처리량, 최근 오류, 안내 패널 |
-| `tutorial <csv> --threads N` | 기능 하나씩 실행하며 안내 패널에 "지금 일어나는 일 / Rust 개념 / Python과의 차이"를 보여 줌. `run --guide`도 같음 |
+| `tutorial <csv> --threads N` | 기능 하나씩 실행하며 안내 패널에 "지금 일어나는 일 / Rust 개념 / Python과의 차이"를 보여 줌. `run --guide`도 같음. `run` 대시보드에서 `t`를 눌러도 같은 튜토리얼이 열림 |
 | `bench <csv> --threads N` | 화면 없이 결과와 측정값(읽기 시간, 처리 시간, 초당 처리 건수, 최대 메모리)만 출력 |
 | (Rust `run`/`tutorial` 안에서 `b`) | 속도 측정 화면. hyperfine으로 두 구현 x 스레드 1/4/8을 재고 평균, 흔들림 폭, "Rust가 몇 배"를 보여 줌. `Tab`으로 대시보드와 오감 |
 
 - Rust: `rust/target/release/claims <명령> ...`
 - Python: `python3 -I python/app.py <명령> ...`
 - `--threads`를 빼면 4입니다.
-- 키: `q` 또는 `Esc` 끝내기, `tutorial`에서 `Enter`(또는 `Space`, `→`) 다음 단계, `run`에서 `r` 다시 실행. Rust 화면만: `b` 속도 측정, `Tab` 화면 바꾸기.
+- 키(화면 맨 아래 줄에 지금 쓸 수 있는 키만 나옵니다. 예: `r 다시 실행 | t 튜토리얼 | b 속도 측정 | Tab 화면 전환 | q/Esc 끝내기`):
+
+  | 키 | 대시보드 | 튜토리얼 |
+  |---|---|---|
+  | `t` | 튜토리얼 열기(시작 화면부터) | 대시보드로 돌아가기 |
+  | `Esc` | 끝내기 | 대시보드로 돌아가기 |
+  | `q` | 끝내기 | 끝내기 |
+  | `Enter`(또는 `Space`, `→`) | | 다음 단계 (4단계는 처리가 끝나야 넘어감) |
+  | `r` | 처리가 끝난 뒤 다시 실행 | |
+  | `b`, `Tab` (Rust 화면만) | 속도 측정, 화면 전환 | 같음 |
+
+  튜토리얼에서 대시보드로 돌아오면 원래 대시보드 결과가 그대로 있습니다. `tutorial` 명령으로 시작했다면 돌아올 때 대시보드 처리를 새로 시작합니다.
 - Rust 화면의 추가 옵션: `--measure-out 폴더`(측정 결과 JSON, 기본은 임시 폴더 아래 `claims-measure`), `--bacon-file 파일`(기본 `rust/.bacon-locations`), `--python-app 파일`(기본 `python/app.py`). 기본값은 저장소 맨 위 폴더에서 실행한다고 보고 정했습니다.
 - Rust 화면 아래쪽 "컴파일러 상태" 칸은 bacon이 내보낸 `rust/.bacon-locations`를 읽어 에러 수와 위치를 보여 줍니다(아래 "발표 화면" 절).
 
@@ -127,7 +138,7 @@ python3 -I demo/toggle.py status   # 세 줄의 상태
 |---|---|---|---|
 | 0 | (시작 전) `sh demo/start.sh`로 발표 화면 띄우기 | | tmux, bacon, hyperfine |
 | 1 | 소개: 규칙 4줄, 두 구현이 같은 결과를 낸다는 것(`RESULT` 줄 비교) | 3분 | `data/claims.csv`, Rust 빌드 |
-| 2 | Rust `tutorial` 모드로 5단계를 넘기며 설명. 같은 단계를 Python `tutorial`로 한 번 보여 줌 | 8분 | 터미널 두 개 |
+| 2 | 발표 화면 왼쪽 앱에서 `t`로 튜토리얼을 열고 `Enter`로 5단계를 넘기며 설명, `t`(또는 `Esc`)로 대시보드로. 같은 단계를 Python 판에서 `t`로 한 번 보여 줌 | 8분 | 조작용 셸에서 Python `run` |
 | 3 | 장면 1: 이중 지급 | 4분 | [대본](demo/scene-1-double-pay.md) |
 | 4 | 장면 2: "보류" 상태 추가 | 4분 | [대본](demo/scene-2-hold-state.md) |
 | 5 | 장면 3: 스레드 1/4/8 비교 (앱에서 `b`, hyperfine 약 30초) | 4분 | [대본](demo/scene-3-parallel.md) |
@@ -158,7 +169,7 @@ python3 -I demo/toggle.py status   # 세 줄의 상태
 | 03 | `step-03` | [소유권으로 상태 전이](tutorial/03-ownership-state.md) | 심사와 지급 | `review(self)`, `pay(self)`, 비공개 필드 |
 | 04 | `step-04` | [match와 상태 추가](tutorial/04-match-new-state.md) | 정밀 심사, 합계 확인 | 빠짐없는 `match`(E0004) |
 | 05 | `step-05` | [스레드와 Send/Sync](tutorial/05-threads-send-sync.md) | `--threads N` | `thread::scope`, `move`, `Send`, `Sync` |
-| 06 | `step-06` | [TUI 대시보드와 안내 패널](tutorial/06-tui-dashboard.md) | `run`, `tutorial` | `Arc`, `Mutex`, `AtomicU64` |
+| 06 | `step-06` | [TUI 대시보드와 안내 패널](tutorial/06-tui-dashboard.md) | `run`, `tutorial` (후속 02: 대시보드에서 `t`) | `Arc`, `Mutex`, `AtomicU64` |
 | 07 | `step-07` | [측정](tutorial/07-measure.md) | `bench` 측정값, 반복 측정 | `Instant`, `unsafe` 한 곳(`getrusage`) |
 
 각 장에는 Python 대응 코드와 비교, "직접 해 볼 것"이 있습니다. 문서에 붙인 컴파일 오류는 모두 이 컴퓨터(rustc 1.96.1)에서 실제로 나온 출력입니다.

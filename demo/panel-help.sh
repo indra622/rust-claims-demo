@@ -10,7 +10,9 @@ cat <<TEXT
   python3 -I demo/toggle.py 1 off   되돌리기 (2, 4도 같음)
   python3 -I demo/toggle.py status  지금 상태
 
-  Python 쪽:  python3 -I python/app.py bench $CSV --demo double-pay
+  Python 쪽:  python3 -I python/app.py bench ${CSV} --demo double-pay
+  튜토리얼:  왼쪽 앱에서 t (Enter 다음 단계, t나 Esc로 대시보드로)
   속도 측정:  왼쪽 앱에서 b (hyperfine), Tab으로 화면 바꾸기
-  hyperfine 직접: hyperfine --warmup 1 --runs 5 'python3 -I python/app.py bench $CSV --threads 8'
+  Python 판:  python3 -I python/app.py run ${CSV}  (여기서도 t로 튜토리얼)
+  hyperfine 직접: hyperfine --warmup 1 --runs 5 'python3 -I python/app.py bench ${CSV} --threads 8'
 TEXT

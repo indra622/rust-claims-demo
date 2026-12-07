@@ -53,9 +53,9 @@ pub const INTRO: Guide = Guide {
 /// 튜토리얼 마지막 화면 문구.
 pub const OUTRO: Guide = Guide {
     title: "끝",
-    now: "다섯 단계를 모두 실행했습니다. q를 누르면 끝납니다.",
+    now: "다섯 단계를 모두 실행했습니다. t나 Esc를 누르면 대시보드로 돌아가고, q를 누르면 끝납니다.",
     rust: "다음: tutorial/ 폴더의 장별 문서와 demo/ 폴더의 장면 대본.",
-    python: "같은 튜토리얼을 python3 -I python/app.py tutorial <csv>로 실행해 비교해 보세요.",
+    python: "Python 판도 대시보드(python3 -I python/app.py run <csv>)에서 t로 같은 튜토리얼을 엽니다. 비교해 보세요.",
 };
 
 /// 속도 측정 화면 문구 (hyperfine이 있을 때). 칸 이름은 그대로 "지금 / Rust / Python"이다.

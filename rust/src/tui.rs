@@ -116,6 +116,8 @@ struct App {
     job: Option<Job>,
     work_title: String,
     work_lines: Vec<String>,
+    /// 대시보드에서 t로 튜토리얼에 들어갈 때 맡겨 둔 대시보드 작업. 돌아오면 되찾는다.
+    saved_job: Option<Job>,
     quit: bool,
 }
 
@@ -173,13 +175,29 @@ impl App {
             job: None,
             work_title: String::from("작업 내용"),
             work_lines: Vec::new(),
+            saved_job: None,
             quit: false,
         }
     }
 
     fn on_key(&mut self, code: KeyCode, ctrl_c: bool) {
-        if ctrl_c || matches!(code, KeyCode::Char('q') | KeyCode::Esc) {
+        // q는 어디서나 끝내기. Esc는 튜토리얼 중이면 대시보드로, 아니면 끝내기.
+        if ctrl_c || code == KeyCode::Char('q') {
             self.quit = true;
+            return;
+        }
+        if code == KeyCode::Esc {
+            match self.mode {
+                Mode::Tutorial => self.leave_tutorial(),
+                Mode::Run => self.quit = true,
+            }
+            return;
+        }
+        if code == KeyCode::Char('t') {
+            match self.mode {
+                Mode::Run => self.enter_tutorial(),
+                Mode::Tutorial => self.leave_tutorial(),
+            }
             return;
         }
         if code == KeyCode::Tab {
@@ -216,6 +234,30 @@ impl App {
         }
     }
 
+    /// 대시보드에서 튜토리얼로. 대시보드 작업은 맡겨 두고 시작 화면(0단계)부터 연다.
+    fn enter_tutorial(&mut self) {
+        self.saved_job = self.job.take();
+        self.mode = Mode::Tutorial;
+        self.view = View::Dashboard;
+        self.step = 0;
+        self.text = None;
+        self.work_title = String::from("작업 내용");
+        self.work_lines.clear();
+    }
+
+    /// 튜토리얼에서 대시보드로. 맡겨 둔 작업을 되찾고, 없으면(tutorial 명령으로 시작한 경우) 새로 돌린다.
+    fn leave_tutorial(&mut self) {
+        self.job = self.saved_job.take();
+        if self.job.is_none() {
+            self.job = Some(Job::spawn(self.path.clone(), None, self.threads));
+        }
+        self.mode = Mode::Run;
+        self.view = View::Dashboard;
+        self.text = None;
+        self.work_title = String::from("최근 오류");
+        self.work_lines.clear();
+    }
+
     fn measuring(&self) -> bool {
         self.measure.as_ref().is_some_and(|m| !m.lock().expect("잠금이 오염됨").finished)
     }
@@ -245,7 +287,7 @@ impl App {
             5 => self.step_summary(),
             _ => {
                 self.work_title = String::from("끝");
-                self.work_lines = vec![String::from("q를 누르면 끝납니다.")];
+                self.work_lines = vec![String::from("t나 Esc를 누르면 대시보드로 돌아갑니다. q를 누르면 끝납니다.")];
             }
         }
     }
@@ -608,19 +650,17 @@ impl App {
     }
 
     fn draw_title(&self, frame: &mut Frame, area: Rect) {
-        let view = match self.view {
-            View::Dashboard => "대시보드",
-            View::Measure => "속도 측정",
+        // 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
+        let view = match (self.view, self.mode) {
+            (View::Measure, _) => String::from("속도 측정"),
+            (View::Dashboard, Mode::Run) => String::from("대시보드"),
+            (View::Dashboard, Mode::Tutorial) => match self.step {
+                0 => String::from("튜토리얼 시작"),
+                1..=5 => format!("튜토리얼 {}/5 {}", self.step, STEPS[self.step - 1].title),
+                _ => String::from("튜토리얼 끝"),
+            },
         };
-        let mut text = format!(" Rust 청구 처리기 [{}] | {} | 스레드 {}", view, self.path, self.threads);
-        if self.mode == Mode::Tutorial {
-            let step = match self.step {
-                0 => String::from("시작"),
-                1..=5 => format!("단계 {}/5 {}", self.step, STEPS[self.step - 1].title),
-                _ => String::from("끝"),
-            };
-            text.push_str(&format!(" | 튜토리얼 {}", step));
-        }
+        let text = format!(" Rust 청구 처리기 [{}] | {} | 스레드 {}", view, self.path, self.threads);
         let style = Style::new().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD);
         frame.render_widget(Paragraph::new(text).style(style), area);
     }
@@ -742,17 +782,127 @@ impl App {
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), area);
     }
 
-    fn draw_help(&self, frame: &mut Frame, area: Rect) {
+    /// 지금 화면에서 쓸 수 있는 키 목록 (키, 긴 설명, 짧은 설명).
+    fn menu_items(&self) -> Vec<(&'static str, &'static str, &'static str)> {
         let job_done = self.job.as_ref().is_none_or(|j| j.is_done());
-        let text = match (self.view, self.mode) {
-            (View::Measure, _) if self.measuring() => " 측정 중...   Tab 대시보드   q 종료",
-            (View::Measure, _) => " b 측정 시작(다시)   Tab 대시보드   q 종료",
-            (_, Mode::Run) if job_done => " r 다시 실행   b 속도 측정   Tab 측정 화면   q 종료",
-            (_, Mode::Run) => " 처리 중...   b 속도 측정   q 종료",
-            (_, Mode::Tutorial) if self.step >= 6 => " b 속도 측정   q 종료",
-            (_, Mode::Tutorial) if job_done => " Enter 다음 단계   b 속도 측정   q 종료",
-            (_, Mode::Tutorial) => " 처리가 끝나면 Enter로 넘어갑니다   q 종료",
+        let mut items = Vec::new();
+        match (self.view, self.mode) {
+            (View::Measure, _) => {
+                if !self.measuring() {
+                    items.push(("b", "측정 시작", "측정"));
+                }
+                items.push(("Tab", "대시보드로", "대시보드"));
+            }
+            (View::Dashboard, Mode::Run) => {
+                if job_done {
+                    items.push(("r", "다시 실행", "다시"));
+                }
+                items.push(("b", "속도 측정", "측정"));
+                items.push(("Tab", "화면 전환", "전환"));
+            }
+            (View::Dashboard, Mode::Tutorial) => {
+                if job_done && self.step < 6 {
+                    items.push(("Enter", "다음 단계", "다음"));
+                }
+                items.push(("b", "속도 측정", "측정"));
+                items.push(("Tab", "화면 전환", "전환"));
+            }
+        }
+        match self.mode {
+            Mode::Run => {
+                items.push(("t", "튜토리얼", "튜토리얼"));
+                items.push(("q/Esc", "끝내기", "끝"));
+            }
+            Mode::Tutorial => {
+                items.push(("t/Esc", "대시보드로", "대시보드"));
+                items.push(("q", "끝내기", "끝"));
+            }
+        }
+        items
+    }
+
+    /// 아래쪽 키 안내 줄(메뉴). 폭이 모자라면 짧은 설명으로 바꾼다.
+    fn draw_help(&self, frame: &mut Frame, area: Rect) {
+        let items = self.menu_items();
+        let busy = if self.measuring() {
+            Some("측정 중... ")
+        } else if !self.job.as_ref().is_none_or(|j| j.is_done()) {
+            Some("처리 중... ")
+        } else {
+            None
         };
-        frame.render_widget(Paragraph::new(text).style(Style::new().fg(Color::Gray)), area);
+        let build = |short: bool| {
+            let mut spans = vec![Span::raw(" ")];
+            if let Some(text) = busy {
+                spans.push(Span::styled(text, Style::new().fg(Color::Yellow)));
+            }
+            for (i, (key, long, brief)) in items.iter().enumerate() {
+                if i > 0 {
+                    spans.push(Span::styled(" | ", Style::new().fg(Color::DarkGray)));
+                }
+                spans.push(Span::styled(*key, Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+                spans.push(Span::styled(format!(" {}", if short { brief } else { long }), Style::new().fg(Color::Gray)));
+            }
+            Line::from(spans)
+        };
+        let full = build(false);
+        let line = if full.width() <= area.width as usize { full } else { build(true) };
+        frame.render_widget(Paragraph::new(line), area);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(mode: Mode) -> App {
+        let opts = TuiOptions {
+            path: String::from("/없는/파일.csv"),
+            threads: 2,
+            measure_out: PathBuf::from("/tmp/claims-measure-test"),
+            bacon_file: PathBuf::from("/없는/.bacon-locations"),
+            python_app: PathBuf::from("python/app.py"),
+        };
+        App::new(mode, &opts)
+    }
+
+    fn menu_width(a: &App, short: bool) -> usize {
+        a.menu_items()
+            .iter()
+            .map(|(k, long, brief)| Span::raw(format!(" | {} {}", k, if short { brief } else { long })).width())
+            .sum::<usize>()
+            + 12 // 앞 공백과 "처리 중... "
+    }
+
+    #[test]
+    fn t_and_esc_switch_between_dashboard_and_tutorial() {
+        let mut a = app(Mode::Run);
+        a.on_key(KeyCode::Char('t'), false);
+        assert!(a.mode == Mode::Tutorial && a.step == 0 && !a.quit);
+        a.on_key(KeyCode::Esc, false); // 튜토리얼 중 Esc: 끝내지 않고 대시보드로
+        assert!(a.mode == Mode::Run && !a.quit);
+        a.on_key(KeyCode::Char('t'), false);
+        a.on_key(KeyCode::Char('t'), false); // t로도 돌아온다
+        assert!(a.mode == Mode::Run && !a.quit);
+        a.on_key(KeyCode::Esc, false); // 대시보드에서 Esc: 끝내기 (예전과 같음)
+        assert!(a.quit);
+
+        let mut a = app(Mode::Tutorial); // tutorial 명령으로 시작한 경우
+        a.on_key(KeyCode::Char('q'), false);
+        assert!(a.quit);
+    }
+
+    #[test]
+    fn menu_fits_in_95_columns() {
+        // 발표 화면 왼쪽 칸이 95칸이다. 긴 설명이 넘치면 짧은 설명을 쓰는데, 둘 중 하나는 들어가야 한다.
+        for mode in [Mode::Run, Mode::Tutorial] {
+            for view in [View::Dashboard, View::Measure] {
+                let mut a = app(mode);
+                a.view = view;
+                assert!(menu_width(&a, false) <= 95 || menu_width(&a, true) <= 95);
+            }
+        }
+        let a = app(Mode::Run);
+        assert!(menu_width(&a, false) <= 95, "대시보드 메뉴는 긴 설명으로 들어가야 함");
     }
 }

@@ -95,12 +95,26 @@ class App:
         self.job = None
         self.work_title = "작업 내용"
         self.work_lines = []
+        self.saved_job = None  # 대시보드에서 t로 튜토리얼에 들어갈 때 맡겨 둔 대시보드 작업
         self.quit = False
 
     # ---- 키 입력 ---------------------------------------------------------
     def on_key(self, ch):
-        if ch in (ord("q"), 27):
+        # q는 어디서나 끝내기. Esc(27)는 튜토리얼 중이면 대시보드로, 아니면 끝내기.
+        if ch == ord("q"):
             self.quit = True
+            return
+        if ch == 27:
+            if self.mode == "tutorial":
+                self.leave_tutorial()
+            else:
+                self.quit = True
+            return
+        if ch == ord("t"):
+            if self.mode == "run":
+                self.enter_tutorial()
+            else:
+                self.leave_tutorial()
             return
         job_done = self.job is None or self.job.is_done()
         if self.mode == "run":
@@ -111,6 +125,25 @@ class App:
             if is_next and job_done and self.step < 6:
                 self.step += 1
                 self.enter_step()
+
+    def enter_tutorial(self):
+        """대시보드에서 튜토리얼로. 대시보드 작업은 맡겨 두고 시작 화면(0단계)부터 연다."""
+        self.saved_job, self.job = self.job, None
+        self.mode = "tutorial"
+        self.step = 0
+        self.text = None
+        self.work_title = "작업 내용"
+        self.work_lines = []
+
+    def leave_tutorial(self):
+        """튜토리얼에서 대시보드로. 맡겨 둔 작업을 되찾고, 없으면(tutorial 명령으로 시작한 경우) 새로 돌린다."""
+        self.job, self.saved_job = self.saved_job, None
+        if self.job is None:
+            self.job = Job(self.path, None, self.threads)
+        self.mode = "run"
+        self.text = None
+        self.work_title = "최근 오류"
+        self.work_lines = []
 
     # ---- 튜토리얼 단계: 들어갈 때 그 기능을 실제로 실행한다 ------------------
     def enter_step(self):
@@ -128,7 +161,7 @@ class App:
             self.step_summary()
         else:
             self.work_title = "끝"
-            self.work_lines = ["q를 누르면 끝납니다."]
+            self.work_lines = ["t나 Esc를 누르면 대시보드로 돌아갑니다. q를 누르면 끝납니다."]
 
     def step_read(self):
         self.work_title = "1. 데이터 읽기: 결과"
@@ -274,15 +307,17 @@ class App:
         self.put(scr, y, x + 1, f" {title} ", attr, w - 2)
 
     def draw_title(self, scr, y, cols):
-        text = f" Python 청구 처리기 | {self.path} | 스레드 {self.threads}"
+        # 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
         if self.mode == "tutorial":
             if self.step == 0:
-                step = "시작"
+                view = "튜토리얼 시작"
             elif self.step <= 5:
-                step = f"단계 {self.step}/5 {STEPS[self.step - 1].title}"
+                view = f"튜토리얼 {self.step}/5 {STEPS[self.step - 1].title}"
             else:
-                step = "끝"
-            text += f" | 튜토리얼 {step}"
+                view = "튜토리얼 끝"
+        else:
+            view = "대시보드"
+        text = f" Python 청구 처리기 [{view}] | {self.path} | 스레드 {self.threads}"
         text = clip(text, cols)
         self.put(scr, y, 0, text + " " * (cols - width(text)), curses.color_pair(TITLE) | curses.A_BOLD)
 
@@ -376,17 +411,48 @@ class App:
                 self.put(scr, yy, 9, part, 0, cols - 10)
                 yy += 1
 
-    def draw_help(self, scr, y, cols):
+    def menu_items(self):
+        """지금 화면에서 쓸 수 있는 키 목록: (키, 긴 설명, 짧은 설명). Python 판에는 속도 측정 화면이 없다."""
         job_done = self.job is None or self.job.is_done()
+        items = []
         if self.mode == "run":
-            text = " r 다시 실행   q 종료" if job_done else " 처리 중...   q 종료"
-        elif self.step >= 6:
-            text = " q 종료"
-        elif job_done:
-            text = " Enter 다음 단계   q 종료"
+            if job_done:
+                items.append(("r", "다시 실행", "다시"))
+            items.append(("t", "튜토리얼", "튜토리얼"))
+            items.append(("q/Esc", "끝내기", "끝"))
         else:
-            text = " 처리가 끝나면 Enter로 넘어갑니다   q 종료"
-        self.put(scr, y, 0, text, curses.color_pair(GRAY))
+            if job_done and self.step < 6:
+                items.append(("Enter", "다음 단계", "다음"))
+            items.append(("t/Esc", "대시보드로", "대시보드"))
+            items.append(("q", "끝내기", "끝"))
+        return items
+
+    def menu_text(self, cols):
+        """키 안내 줄을 (글자, 색 이름) 조각 목록으로. 폭이 모자라면 짧은 설명을 쓴다."""
+        busy = not (self.job is None or self.job.is_done())
+        for short in (False, True):
+            parts = [(" ", "gray")]
+            if busy:
+                parts.append(("처리 중... ", "yellow"))
+            for i, (key, long, brief) in enumerate(self.menu_items()):
+                if i:
+                    parts.append((" | ", "gray"))
+                parts.append((key, "key"))
+                parts.append((" " + (brief if short else long), "gray"))
+            if sum(width(t) for t, _ in parts) <= cols - 1:
+                break
+        return parts
+
+    def draw_help(self, scr, y, cols):
+        colors = {
+            "gray": curses.color_pair(GRAY),
+            "yellow": curses.color_pair(YELLOW),
+            "key": curses.color_pair(YELLOW) | curses.A_BOLD,
+        }
+        x = 0
+        for text, color in self.menu_text(cols):
+            self.put(scr, y, x, text, colors[color])
+            x += width(text)
 
 
 def _main(scr, app):
@@ -402,6 +468,7 @@ def _main(scr, app):
     curses.init_pair(GRAY, curses.COLOR_WHITE, -1)
     curses.init_pair(TITLE, curses.COLOR_BLACK, curses.COLOR_CYAN)
     curses.init_pair(BAR, curses.COLOR_BLACK, curses.COLOR_GREEN)
+    curses.set_escdelay(25)  # Esc 한 번에 바로 반응하게 (기본은 1초 기다림)
     scr.timeout(50)
     while not app.quit:
         app.draw(scr)
