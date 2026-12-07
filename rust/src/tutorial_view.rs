@@ -387,7 +387,7 @@ pub fn contents_rows(cols: usize) -> Vec<Line<'static>> {
         let name = format!("{:>2}. {}", s.number.trim_start_matches('0'), s.title);
         let pad = 32usize.saturating_sub(width(&name));
         let color = match s.level.as_str() {
-            "배운것" => Color::Green,
+            "배운것" | "1주차" | "3주차" | "4주차" => Color::Green,
             "일부" => Color::Yellow,
             _ => Color::Gray,
         };

@@ -170,7 +170,7 @@ python3 -I demo/toggle.py status   # 세 줄의 상태
 
 ## 튜토리얼 목차 (Rust 개념 14단계)
 
-단계 하나가 Rust 개념 하나입니다. 앱(`t`)과 장별 문서가 같은 순서입니다. "스터디 범위"는 스터디 2주차(소유권과 이동, Copy/Clone, 함수와 소유권, 빌림 맛보기)까지 배운 것인지 표시합니다. 각 장에는 다음이 있습니다:
+단계 하나가 Rust 개념 하나입니다. 앱(`t`)과 장별 문서가 같은 순서입니다. "스터디 범위"는 스터디 몇 주차에 배운 것인지 표시합니다(1주차: 변수와 타입, 2주차: 소유권과 이동, Copy/Clone, 함수와 소유권, 빌림 맛보기, 3주차: match, 4주차: 구조체와 enum). 나머지는 "미리보기"입니다. 각 장에는 다음이 있습니다:
 
 - 그 개념이 걸리는 앱 코드
 - 같은 실수를 Rust와 Python에서 하면 언제 알게 되나, 누가 막아 주나. Python에도 일부 막는 도구(타입 힌트와 mypy, `dataclass(frozen=True)`, `with` 문 등)가 있는 단계는 "기본은 아니다"까지 적었습니다.
@@ -180,9 +180,9 @@ python3 -I demo/toggle.py status   # 세 줄의 상태
 
 | 장 | 문서 | 스터디 범위 | 앱에서 걸리는 곳 | 직접 해 보기 (`x`) |
 |---|---|---|---|---|
-| 01 | [변수와 타입](tutorial/01-variables-types.md) | 2주차까지 배운 것 | `parallel.rs` 스레드 결과 합치기 | `mut` 빼기 → E0596 |
-| 02 | [구조체와 enum](tutorial/02-struct-enum.md) | 미리보기 | `model.rs` `Claim`, `Docs` | enum 이름 오타 → E0599 |
-| 03 | [match와 빠짐없는 처리](tutorial/03-match.md) | 미리보기 | `process.rs` `process_claim` | "보류" 상태 추가(장면 2) → E0004 |
+| 01 | [변수와 타입](tutorial/01-variables-types.md) | 1주차에 배운 것 | `parallel.rs` 스레드 결과 합치기 | `mut` 빼기 → E0596 |
+| 02 | [구조체와 enum](tutorial/02-struct-enum.md) | 4주차에 배운 것 | `model.rs` `Claim`, `Docs` | enum 이름 오타 → E0599 |
+| 03 | [match와 빠짐없는 처리](tutorial/03-match.md) | 3주차에 배운 것 | `process.rs` `process_claim` | "보류" 상태 추가(장면 2) → E0004 |
 | 04 | [소유권과 이동](tutorial/04-ownership-move.md) | 2주차까지 배운 것 | `model.rs` `pay(self)` | 같은 승인서로 두 번 지급(장면 1) → E0382 |
 | 05 | [Copy와 Clone](tutorial/05-copy-clone.md) | 2주차까지 배운 것 | `parallel.rs` 묶음 처리의 `cloned()` | `cloned()` 빼기 → E0382 |
 | 06 | [빌림: &와 &mut](tutorial/06-borrowing.md) | 2주차 일부 + 미리보기 | `process.rs` `Tally::merge` | 자기 자신과 합치기 → E0502 |

@@ -311,7 +311,7 @@ def contents_rows(cols):
     for text in intro:
         rows += labeled("• ", "cyan", text, cols)
     rows.append([("", "")])
-    colors = {"배운것": "green", "일부": "yellow"}
+    colors = {"배운것": "green", "1주차": "green", "3주차": "green", "4주차": "green", "일부": "yellow"}
     for s in STEPS:
         name = f"{s.number.lstrip('0'):>2}. {s.title}"
         rows.append([(f"  {name}" + " " * max(0, 32 - width(name)), ""), (LEVELS.get(s.level, ""), colors.get(s.level, "gray"))])
