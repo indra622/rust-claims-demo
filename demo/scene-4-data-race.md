@@ -59,7 +59,7 @@ Python `bench`는 정상 결과(스레드별 집계표의 합)를 먼저 내고,
   (앱 칸이 좁으면 메시지 끝이 잘립니다.)
 - 끄기: `python3 -I demo/toggle.py 4 off`
 
-`toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 README의 bacon 절). 편집기로 직접 고쳤는데 bacon 칸이 그대로라면 오른쪽 아래 칸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.
+`toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 docs/presenting.md의 "bacon 주의" 절). 편집기로 직접 고쳤는데 bacon 칸이 그대로라면 오른쪽 아래 칸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.
 
 ## 진행
 

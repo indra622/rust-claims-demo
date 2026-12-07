@@ -589,7 +589,7 @@ mod tests {
         assert_eq!((v.filter, v.index_at(v.pos) + 2), (None, 4));
     }
 
-    /// 걸러 보기 시간 재기 (보고서용). VIEWER_TIMING_CSV=파일 cargo test --release viewer_timing -- --ignored --nocapture
+    /// 걸러 보기 시간 재기 (README와 docs/measure.md의 측정 값). VIEWER_TIMING_CSV=파일 cargo test --release viewer_timing -- --ignored --nocapture
     #[test]
     #[ignore]
     fn viewer_timing() {

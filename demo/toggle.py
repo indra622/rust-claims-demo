@@ -47,7 +47,7 @@ def set_state(scene, on):
     elif not on and is_on(line):
         lines[i] = indent + "// " + body
     # 임시 파일에 쓰고 이름을 바꿔 덮는다(많은 편집기의 저장 방식).
-    # 이 컴퓨터의 bacon 3.26은 같은 파일을 제자리에서 고치는 저장을 자주 놓쳤다. worker-report 참고.
+    # 이 컴퓨터의 bacon 3.26은 같은 파일을 제자리에서 고치는 저장을 자주 놓쳤다. docs/presenting.md의 "bacon 주의" 참고.
     tmp = path + ".toggle-tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

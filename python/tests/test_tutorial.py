@@ -14,6 +14,26 @@ from claims.parse import data_lines, parse_line
 ROOT = t.ROOT
 
 
+def tracked_files():
+    """git이 관리하는 파일 목록. git 폴더가 없으면(ZIP으로 받은 경우) 빌드 결과와 데이터를 뺀 모든 파일."""
+    try:
+        out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout
+        return out.split("\n")
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    skip = {".git", "target", "__pycache__"}
+    names = []
+    for top, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for f in files:
+            name = os.path.relpath(os.path.join(top, f), ROOT)
+            if name.startswith("data" + os.sep) and name.endswith(".csv"):
+                continue
+            names.append(name)
+    return names
+
+
 class StepsTest(unittest.TestCase):
     def test_fourteen_steps_with_code_in_both_languages(self):
         steps = t.load_steps()
@@ -36,9 +56,8 @@ class StepsTest(unittest.TestCase):
             t.anchors(s)  # 짝마다 딱 한 줄, 위에서 아래 순서 (어기면 ValueError)
 
     def test_no_middle_dot_anywhere(self):
-        """가운뎃점(U+00B7)은 쓰지 않는다(사용자 선호). 저장소가 관리하는 모든 텍스트 파일을 본다."""
-        files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
-                               capture_output=True, text=True, check=True).stdout.split("\n")
+        """가운뎃점(U+00B7)은 쓰지 않는다(이 저장소의 표기 규칙). 저장소가 관리하는 모든 텍스트 파일을 본다."""
+        files = tracked_files()
         bad = []
         for name in filter(None, files):
             path = os.path.join(ROOT, name)
