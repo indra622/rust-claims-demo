@@ -135,7 +135,7 @@ pub fn run_tutorial(opts: &TuiOptions) -> std::io::Result<()> {
 }
 
 // [튜토리얼 13 시작]
-/// 터미널을 원래대로 되돌리는 보초. 이 값이 사라질 때(함수 끝, `?`로 일찍 빠져나갈 때) drop이 불린다.
+/// 터미널을 되돌리는 보초. 사라질 때(함수 끝, `?`로 나갈 때) drop이 불린다.
 struct TerminalGuard;
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
@@ -221,7 +221,7 @@ impl App {
         }
     }
 
-    /// 튜토리얼 키: ←/→·Enter 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로.
+    /// 튜토리얼 키: ←/→ 또는 Enter로 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로.
     fn on_tutorial_key(&mut self, code: KeyCode) {
         let last = steps().len();
         match code {
@@ -393,11 +393,11 @@ impl App {
         frame.render_widget(block, area);
         let Some(m) = &self.measure else {
             let lines = vec![
-                Line::from("b를 누르면 두 구현 x 스레드 1/4/8 = 명령 6개를 잽니다."),
+                Line::from("b를 누르면 두 구현을 스레드 1개, 4개, 8개로 돌리는 명령 6개의 시간을 잽니다."),
                 Line::from(format!("hyperfine이 있으면 hyperfine --warmup {} --runs {}로, 없으면 자체 bench로 잽니다.", bench_runner::WARMUP, bench_runner::RUNS)),
-                Line::from("Python 쪽이 오래 걸려 전체 30초 안팎이 걸립니다(이 컴퓨터 기준). 측정 중에는 파일을 고치지 마세요."),
+                Line::from("Python 쪽이 오래 걸려서 전체 30초 안팎이 걸립니다(이 컴퓨터 기준). 측정하는 동안에는 파일을 고치지 마세요."),
             ];
-            frame.render_widget(Paragraph::new(lines), inner);
+            frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
             return;
         };
         let s = m.lock().expect("잠금이 오염됨").clone();
@@ -410,7 +410,7 @@ impl App {
                 bench_runner::RUNS
             ),
             Some(Method::SelfBench) => format!(
-                "방법: hyperfine 없음 -> 자체 bench로 대신 (1번 버리고 {}번, 파일 읽기 + 처리, 프로세스 시작 제외)",
+                "방법: hyperfine이 없어 자체 bench로 대신 (1번 버리고 {}번, 파일 읽기 + 처리, 프로세스 시작 시간은 빠짐)",
                 bench_runner::RUNS
             ),
             None => String::from("방법: 확인 중"),
@@ -493,11 +493,14 @@ impl App {
 
     fn draw_compiler(&self, frame: &mut Frame, area: Rect) {
         let mut lines = Vec::new();
+        // 안내 문장 한 줄일 때만 접는다. 에러 목록은 한 줄에 하나씩 두어 줄 수 계산(room)을 지킨다.
+        let mut wrap = false;
         let running = self.bacon_running();
         let border = match read_status(&self.bacon_file) {
             CompilerStatus::Missing => {
+                wrap = true;
                 lines.push(Line::from(format!(
-                    "bacon 꺼짐: {} 파일이 없습니다. sh demo/start.sh로 띄우면 여기에 컴파일 결과가 나옵니다.",
+                    "bacon(저장할 때마다 cargo check를 돌리는 도구)이 꺼져 있습니다: {} 파일이 없습니다. sh demo/start.sh로 띄우면 여기에 검사 결과가 나옵니다.",
                     self.bacon_file.display()
                 )));
                 Color::DarkGray
@@ -543,7 +546,8 @@ impl App {
         let block = Block::bordered()
             .title(" 컴파일러 상태 (bacon) ")
             .border_style(Style::new().fg(border));
-        frame.render_widget(Paragraph::new(lines).block(block), area);
+        let text = Paragraph::new(lines).block(block);
+        frame.render_widget(if wrap { text.wrap(Wrap { trim: false }) } else { text }, area);
     }
 
     fn draw_title(&self, frame: &mut Frame, area: Rect) {
@@ -854,7 +858,8 @@ mod tests {
                     continue;
                 }
                 let s = &steps()[step - 1];
-                for text in s.explain.iter().chain(std::iter::once(&s.python_note)) {
+                let contrast = [s.rust_vs.line(), s.python_vs.line(), s.note.clone()];
+                for text in s.explain.iter().chain(contrast.iter()).filter(|t| !t.is_empty()) {
                     let last_word = text.split(' ').next_back().unwrap_or("");
                     assert!(screen.contains(last_word), "{}x{} {}단계 설명 끝 '{}'이 안 보임\n{}", w, h, step, last_word, screen);
                 }
@@ -874,6 +879,24 @@ mod tests {
                 let probe: String = last.chars().take(12).collect();
                 assert!(screen.contains(&probe), "{}x{} {}단계 Python 마지막 줄 '{}'\n{}", w, h, step, probe, screen);
                 a.show_try = false;
+            }
+        }
+    }
+
+    /// 튜토리얼 화면을 파일로 저장한다(사람이 눈으로 보려고). TUTORIAL_DUMP=폴더 cargo test dump_tutorial -- --ignored
+    #[test]
+    #[ignore]
+    fn dump_tutorial_screens() {
+        let dir = std::env::var("TUTORIAL_DUMP").expect("TUTORIAL_DUMP=폴더");
+        for (w, h) in [(95u16, 45u16), (160, 45)] {
+            let mut a = app(Mode::Tutorial);
+            for step in 0..=steps().len() {
+                a.go(step);
+                for x in [false, true] {
+                    a.show_try = x;
+                    let name = format!("{}/{}x{}-{:02}{}.txt", dir, w, h, step, if x { "-x" } else { "" });
+                    std::fs::write(name, render(&a, w, h)).expect("저장");
+                }
             }
         }
     }

@@ -1,16 +1,22 @@
 # 07장. 슬라이스 &str
 
-- 앱에서 보기: 대시보드에서 `t`를 누르고 `7` 키를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다.
+- 앱에서 보기: 대시보드에서 `t`를 누르고 `7` 키를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다. 왼쪽에 Rust 컴파일 에러, 오른쪽에 같은 실수를 한 Python의 실행 결과가 나옵니다.
 - 이 개념이 걸리는 앱 코드: `rust/src/parse.rs` `parse_line` (`split`, `to_string`)
-- 아래 "자동" 칸(설명, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
+- 아래 "자동" 칸(설명, Rust와 Python 대비, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
 
 ## 이 단계에서 배우는 것
 
 <!-- 자동: 설명 -->
 - 스터디 범위: **앞으로 배울 것 미리보기**
 - &str은 문자열의 한 부분을 빌린 조각(슬라이스)입니다. split(',')은 줄을 복사하지 않고 조각 5개로 가리킵니다.
-- 조각을 Claim에 오래 보관하려면 to_string()으로 자기 String을 만듭니다. 복사는 이때만 일어납니다.
-- Python: split과 line[0:11]은 늘 새 문자열 객체를 만듭니다. "빌린 조각"이라는 개념이 없습니다.
+- 조각을 Claim에 오래 둘 때만 to_string()으로 자기 String을 만듭니다. 복사는 이때만 일어납니다.
+
+같은 실수를 하면:
+
+| | 언제 알게 되나 | 누가 막아 주나 | 무슨 일이 생기나 |
+|---|---|---|---|
+| Rust | 컴파일 때 | 컴파일러 | 빌린 조각(&str)을 String 칸에 그냥 넣으면 빌드되지 않습니다(E0308). 복사하는 곳이 코드에 드러납니다. |
+| Python | 해당 없음 | - | split은 늘 새 문자열 객체를 만들어서, 같은 코드가 오류 없이 됩니다. 대신 split 한 번마다 메모리를 새로 잡습니다. |
 <!-- /자동 -->
 
 `parse_line(line: &str)`은 줄을 빌려 받습니다. `line.split(',')`이 만드는 조각 다섯 개도 모두 `&str`입니다. 새 문자열을 만들지 않고 원래 줄의 일부를 가리킵니다. 따라가기 칸의 "line의 19..25바이트를 가리킴"은 조각의 주소에서 줄의 주소를 뺀 실제 값입니다.
@@ -46,6 +52,15 @@ claim.claim_id == fields[0] -> True
 소스의 `[튜토리얼 07 시작]` ~ `[튜토리얼 07 끝]` 표시 사이입니다. 앱 화면도 같은 구간을 보여 줍니다.
 
 <!-- 자동: 코드 -->
+화면에서는 왼쪽에 Rust, 오른쪽에 Python을 두고, 아래 표의 줄을 같은 높이에 맞춥니다. "차이" 줄은 ▶ 표시와 노란 글자로 강조합니다.
+
+| Rust 줄 | Python 줄 | |
+|---|---|---|
+| 67: `pub fn parse_line(line: &str) -> Result<Claim, ParseError> {` | 28: `def parse_line(line: str) -> Claim:` | 짝 |
+| 68: `let fields: Vec<&str> = line.split(',').collect(); // 조각 5개: 모두 line을 빌린 &str` | 29: `fields = line.split(",")  # 조각 5개: 모두 새 문자열 객체` | 차이 |
+| 90: `Ok(Claim {` | 48: `return Claim(claim_id, product, amount, date_text, docs)` | 짝 |
+| 91: `id: fields[0].to_string(), // 오래 둘 값만 복사` | - | 차이 |
+
 Rust `rust/src/parse.rs:67-68`
 
 ```rust
@@ -57,7 +72,7 @@ Rust `rust/src/parse.rs:90-96`
 
 ```rust
 Ok(Claim {
-    id: fields[0].to_string(), // 오래 보관할 값만 to_string()으로 복사해 자기 String을 만든다
+    id: fields[0].to_string(), // 오래 둘 값만 복사
     product,
     amount,
     received: fields[3].to_string(),
@@ -93,7 +108,7 @@ Rust (`cargo check` 실제 출력, `concepts/tryit/07-rust.txt`):
 
 ```text
 바꾼 곳: rust/src/parse.rs:91
-- id: fields[0].to_string(), // 오래 보관할 값만 to_string()으로 복사해 자기 String을 만든다
+- id: fields[0].to_string(), // 오래 둘 값만 복사
 + id: fields[0],
 $ cargo check (에러 1개)
 error[E0308]: mismatched types

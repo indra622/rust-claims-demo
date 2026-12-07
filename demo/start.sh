@@ -3,7 +3,7 @@
 #
 #   +---------------------------+----------------------+
 #   |                           | bacon (rust/ 감시)    |
-#   |  앱 대시보드 (Rust TUI)     +----------------------+
+#   |  앱 대시보드 (Rust 앱)      +----------------------+
 #   |  b: hyperfine 측정         | 조작용 셸              |
 #   |                           | (장면 토글, hyperfine) |
 #   +---------------------------+----------------------+
@@ -50,7 +50,7 @@ if [ ! -f "$CSV" ]; then
   python3 -I data/gen.py --out "$CSV"
 fi
 
-echo "Rust 빌드와 검사를 미리 해 둡니다 (bacon 첫 검사가 의존 crate 컴파일로 오래 걸리지 않게)."
+echo "Rust를 미리 빌드하고 검사합니다. bacon의 첫 검사가 라이브러리(crate) 컴파일로 오래 걸리지 않게 하려는 것입니다."
 (cd rust && CARGO_TARGET_DIR="$TARGET" cargo build --release -q && CARGO_TARGET_DIR="$TARGET" cargo check -q)
 rm -f rust/.bacon-locations
 
@@ -69,7 +69,7 @@ tmux split-window -v -t "$SESSION:0.1" -l 45% -c "$ROOT" "$SHELL_PANE"
 tmux select-pane -t "$SESSION:0.0"
 
 if [ "${NO_ATTACH:-0}" = 1 ]; then
-  echo "띄움: tmux attach -t $SESSION"
+  echo "발표 화면을 띄웠습니다. 보려면: tmux attach -t ${SESSION}"
 else
   tmux attach -t "$SESSION"
 fi

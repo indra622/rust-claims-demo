@@ -29,13 +29,13 @@ python3 -I python/app.py run data/claims.csv --threads 4
 python3 -I python/app.py tutorial data/claims.csv --threads 4
 ```
 
-| 키 | run 모드(대시보드) | 튜토리얼 (후속 03) |
+| 키 | run 모드(대시보드) | 튜토리얼 (후속 03, 04) |
 |---|---|---|
 | `t` | 튜토리얼 열기 | 대시보드로 돌아가기 |
 | `Enter`, `Space`, `→` | | 다음 단계 (14단계 다음은 대시보드) |
 | `←` | | 이전 단계 |
 | `1`~`9`, `1` `0`~`1` `4` | | 그 단계로 바로 (두 자리는 1초 안에 이어 누름) |
-| `x` | | 직접 해 보기 (컴파일 오류와 Python 실행 결과) / 다시 누르면 코드로 |
+| `x` | | 직접 해 보기: 왼쪽 Rust 컴파일 에러, 오른쪽 Python 실행 결과 / 다시 누르면 코드로 |
 | `r` | 처리가 끝난 뒤 다시 실행 | |
 | `b`, `Tab` | 속도 측정, 화면 전환 (Rust 판만) | |
 | `Esc` | 끝내기 | 대시보드로 돌아가기 |
@@ -57,16 +57,23 @@ python3 -I python/app.py tutorial data/claims.csv --threads 4
 
 Python 판의 `Esc`: curses는 `Esc`를 누르면 기본으로 1초 기다립니다(화살표 키 같은 여러 바이트 입력과 구분하려고). 바로 반응하도록 `curses.set_escdelay(25)`를 씁니다.
 
-## 튜토리얼 화면 (후속 03)
+## 튜토리얼 화면 (후속 03, 후속 04에서 고침)
 
 튜토리얼은 대시보드를 실행하지 않는 "개념 설명 화면"입니다. 단계는 Rust 개념 14개이고, 목록과 장별 설명은 [`tutorial/`](../tutorial/)과 README의 튜토리얼 목차에 있습니다. 한 단계 화면은 위에서 아래로:
 
 ```text
-설명 2~3줄 + Python에서는 어떤지 한 줄   (concepts/steps.txt, 두 판이 같은 파일을 읽음)
+설명 2줄                              (concepts/steps.txt, 두 판이 같은 파일을 읽음)
+같은 실수를 하면 (언제 알게 되나, 누가 막아 주나)
+  Rust    (컴파일 때, 컴파일러) ...
+  Python  (실행 중 오류 / 모른 채 지나감, 사람 / 테스트) ...
+  참고    Python에서 일부 막는 도구 (있는 단계만)
 청구 한 건 따라가기: CLM00000009를 실제 함수에 넣어 나온 값  (rust/src/tutorial.rs, python/claims/tutorial.py)
-Rust 코드 | Python 코드  (소스의 [튜토리얼 NN 시작]~[끝] 표시 구간, 파일:줄과 함께)
-x: 코드 자리에 cargo check 출력과 Python 실행 결과 (concepts/tryit/)
+Rust 코드 (왼쪽) | Python 코드 (오른쪽)  (소스의 [튜토리얼 NN 시작]~[끝] 표시 구간, 파일:줄과 함께)
+  steps.txt의 "짝:", "차이:" 줄은 같은 높이에 맞추고, "차이:" 줄은 ▶와 노란 글자로 강조
+x: 코드 자리를 좌우로 나눠 왼쪽 cargo check 출력, 오른쪽 Python 실행 결과 (concepts/tryit/)
 ```
+
+후속 04부터 Python 판도 Rust 판과 같이 왼쪽에 Rust, 오른쪽에 Python을 둡니다(두 판에서 같은 자리에 같은 언어가 보이게).
 
 대시보드 아래의 안내 칸(지금 / Rust / Python)은 대시보드와 측정 화면에서만 나옵니다. 문구는 `rust/src/guide.rs`, `python/claims/guide.py`에 있습니다.
 

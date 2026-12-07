@@ -26,6 +26,30 @@ class StepsTest(unittest.TestCase):
                 self.assertTrue(5 <= n <= 12, f"{s.number} {lang} 코드 {n}줄 (5~12줄이어야 함)")
             self.assertTrue(t.track(s.number), s.number)
 
+    def test_contrasts_pairs_and_notes_are_well_formed(self):
+        for s in t.load_steps():
+            for c in (s.rust_vs, s.python_vs):
+                self.assertIn(c.when, t.WHEN, s.number)
+                self.assertTrue(c.text, s.number)
+            self.assertEqual(s.rust_vs.when, "컴파일 때", s.number)
+            self.assertTrue(any(p.highlight for p in s.pairs), f"{s.number}: 강조할 차이 줄이 없음")
+            t.anchors(s)  # 짝마다 딱 한 줄, 위에서 아래 순서 (어기면 ValueError)
+
+    def test_no_middle_dot_anywhere(self):
+        """가운뎃점(U+00B7)은 쓰지 않는다(사용자 선호). 저장소가 관리하는 모든 텍스트 파일을 본다."""
+        files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
+                               capture_output=True, text=True, check=True).stdout.split("\n")
+        bad = []
+        for name in filter(None, files):
+            path = os.path.join(ROOT, name)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "rb") as f:
+                data = f.read()
+            if "\u00b7".encode() in data:
+                bad.append(name)
+        self.assertEqual(bad, [], "가운뎃점이 있는 파일")
+
     def test_snippet_line_numbers_match_source(self):
         """화면에 보이는 줄 번호의 줄이 실제 파일의 그 줄과 같아야 한다."""
         for s in t.load_steps():

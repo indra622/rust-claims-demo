@@ -53,13 +53,54 @@ class Mistake:
     feature: str = ""
 
 
+WHEN = ["컴파일 때", "실행 중 오류", "모른 채 지나감", "해당 없음"]  # 실수를 언제 알게 되나
+
+
+@dataclass
+class Contrast:
+    when: str  # 언제 알게 되나 (WHEN 중 하나)
+    who: str  # 누가 막아 주나 (비면 해당 없음)
+    text: str
+
+    @staticmethod
+    def parse(value):
+        parts = [p.strip() for p in value.split(" | ")]
+        if len(parts) != 3:
+            raise ValueError(f"steps.txt 대비 형식이 틀림(언제 | 누가 | 문장): {value}")
+        return Contrast(*parts)
+
+    def line(self):
+        """화면에 보이는 한 줄: (컴파일 때, 컴파일러) 문장"""
+        return f"({self.when}) {self.text}" if not self.who else f"({self.when}, {self.who}) {self.text}"
+
+
+@dataclass
+class Pair:
+    """코드 나란히 보기의 짝. 각 쪽은 그 단계 코드 조각에서 딱 한 줄에 들어 있는 글자. None이면 그쪽은 없음("-")."""
+
+    rust: str
+    python: str
+    highlight: bool
+
+    @staticmethod
+    def parse(value, highlight):
+        parts = [p.strip() for p in value.split(" | ")]
+        if len(parts) != 2:
+            raise ValueError(f"steps.txt 짝/차이 형식이 틀림(Rust | Python): {value}")
+        rust, python = [None if p == "-" else p for p in parts]
+        return Pair(rust, python, highlight)
+
+
 @dataclass
 class Step:
     number: str  # "01".."14"
     title: str
     level: str
     explain: list = field(default_factory=list)
-    python_note: str = ""
+    rust_vs: "Contrast" = None  # 같은 실수를 Rust에서 하면
+    python_vs: "Contrast" = None  # 같은 실수를 Python에서 하면
+    note: str = ""  # Python에서 이 실수를 일부 막는 수단 (없으면 빈 문자열)
+    pairs: list = field(default_factory=list)  # 코드 나란히 보기에서 같은 높이에 둘 줄 (Pair)
     rust_mistake: Mistake = None
     python_mistake: str = None  # 저장소 기준 경로
     loose: bool = False  # 실행마다 숫자가 달라짐
@@ -86,8 +127,14 @@ def parse_steps(text):
             step.level = value
         elif key == "설명":
             step.explain.append(value)
-        elif key == "파이썬":
-            step.python_note = value
+        elif key == "러스트대비":
+            step.rust_vs = Contrast.parse(value)
+        elif key == "파이썬대비":
+            step.python_vs = Contrast.parse(value)
+        elif key == "보완":
+            step.note = value
+        elif key in ("짝", "차이"):
+            step.pairs.append(Pair.parse(value, key == "차이"))
         elif key == "러스트실수":
             parts = [p.strip() for p in value.split(" | ")]  # 코드 속 |n| 와 헷갈리지 않게 앞뒤 공백까지 본다
             if parts[0] == "기능":
@@ -159,6 +206,39 @@ def region_label(regions):
     first = regions[0]
     label = f"{first.path}:{first.start}-{first.start + len(first.lines) - 1}"
     return label if len(regions) == 1 else f"{label} 외 {len(regions) - 1}곳"
+
+
+def items(regions):
+    """코드 칸의 줄 목록: ("gap", "경로:줄") 또는 ("code", 줄 번호, 코드)."""
+    out = []
+    for k, r in enumerate(regions):
+        if k > 0:
+            out.append(("gap", f"{r.path}:{r.start}"))
+        out += [("code", r.start + j, line) for j, line in enumerate(r.lines)]
+    return out
+
+
+def _find_one(lines, probe):
+    hits = [i for i, it in enumerate(lines) if it[0] == "code" and probe in it[2]]
+    if len(hits) != 1:
+        raise ValueError(f"'{probe}'가 든 줄이 {len(hits)}개 (1개여야 함)")
+    return hits[0]
+
+
+def anchors(step, root=ROOT):
+    """짝을 줄 자리로 바꾼다: [(Rust 자리, Python 자리, 강조)]. 두 쪽 다 있는 짝은 위에서 아래 순서여야 한다."""
+    rust = items(snippet(step.number, "rust", root))
+    python = items(snippet(step.number, "python", root))
+    out, last_r, last_p = [], -1, -1
+    for pair in step.pairs:
+        r = None if pair.rust is None else _find_one(rust, pair.rust)
+        p = None if pair.python is None else _find_one(python, pair.python)
+        if r is not None and p is not None:
+            if r <= last_r or p <= last_p:
+                raise ValueError(f"{step.number}단계: 짝 '{pair.rust}'의 순서가 앞 짝보다 위")
+            last_r, last_p = r, p
+        out.append((r, p, pair.highlight))
+    return out
 
 
 def tryit_text(number, which, root=ROOT):

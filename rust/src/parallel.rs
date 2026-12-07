@@ -20,7 +20,7 @@ pub const KEEP_RECENT: usize = 5;
 const BATCH: usize = 8192;
 
 // [튜토리얼 10 시작]
-/// 목록의 끝 n개만 남긴다. `<T>`: 원소 타입은 부르는 쪽이 정한다(제네릭). 여기서는 String 목록에 쓴다.
+/// 끝 n개만 남긴다. `<T>`: 원소 타입은 부르는 쪽이 정한다(제네릭).
 pub fn keep_last<T>(items: &mut Vec<T>, n: usize) {
     let skip = items.len().saturating_sub(n);
     items.drain(..skip);
@@ -73,7 +73,7 @@ impl Progress {
         self.errors.fetch_add(batch.error_total(), Ordering::Relaxed);
         if !recent.is_empty() {
             // [튜토리얼 13 시작]
-            // lock()은 잠금을 얻을 때까지 기다린다. 잠금은 `list`가 사라질 때(이 블록 끝) 자동으로 풀린다.
+            // 잠금은 `list`가 사라질 때(블록 끝) 저절로 풀린다.
             let mut list = self.recent.lock().expect("잠금이 오염됨");
             // [튜토리얼 13 끝]
             for line in recent {
@@ -116,7 +116,7 @@ pub fn run_parallel(lines: &[&str], threads: usize, progress: &Progress) -> Para
                 // [튜토리얼 05 끝]
                 keep_last(&mut recent, KEEP_RECENT);
                 // [튜토리얼 12 시작]
-                (tally, recent) // 결과를 돌려주면 소유권이 join한 쪽으로 넘어간다
+                (tally, recent) // 돌려주면 소유권이 join한 쪽으로 감
             }));
         }
         handles

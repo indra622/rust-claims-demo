@@ -53,7 +53,7 @@ impl ParseError {
 }
 
 // [튜토리얼 10 시작]
-/// Display 트레이트: `{}`로 찍을 때의 모양을 정한다. 최근 오류 목록이 이 모양을 쓴다.
+/// Display: `{}`로 찍을 때의 모양. 최근 오류 목록이 쓴다.
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message())
@@ -78,7 +78,7 @@ pub fn parse_line(line: &str) -> Result<Claim, ParseError> {
         Some(p) => p,
         None => return Err(ParseError::UnknownProduct(fields[1].to_string())),
     };
-    let amount = parse_amount(fields[2])?; // `?`: Err면 바로 돌려주고, Ok면 안의 값을 꺼낸다
+    let amount = parse_amount(fields[2])?; // ?: Err면 바로 돌려줌
     if !is_date(fields[3]) {
         return Err(ParseError::BadDate(fields[3].to_string()));
     }
@@ -88,7 +88,7 @@ pub fn parse_line(line: &str) -> Result<Claim, ParseError> {
 
     // [튜토리얼 07 시작]
     Ok(Claim {
-        id: fields[0].to_string(), // 오래 보관할 값만 to_string()으로 복사해 자기 String을 만든다
+        id: fields[0].to_string(), // 오래 둘 값만 복사
         product,
         amount,
         received: fields[3].to_string(),
@@ -127,9 +127,9 @@ fn is_date(text: &str) -> bool {
 
 /// 파일 내용을 데이터 줄 목록으로 나눈다. 첫 줄(머리줄)은 뺀다.
 // [튜토리얼 08 시작]
-/// 각 줄은 원래 문자열을 빌려 쓰는 `&str`이라 복사가 없다.
-/// 수명을 생략해 적었다. 풀어 쓰면 `fn data_lines<'a>(text: &'a str) -> Vec<&'a str>`:
-/// 돌려주는 줄 조각은 text보다 오래 살 수 없다.
+/// 각 줄은 text를 빌린 `&str`이라 복사가 없다.
+/// 수명 생략. 풀어 쓰면 `<'a>(text: &'a str) -> Vec<&'a str>`:
+/// 줄 조각은 text보다 오래 쓸 수 없다.
 pub fn data_lines(text: &str) -> Vec<&str> {
 // [튜토리얼 08 끝]
     let body = text.strip_suffix('\n').unwrap_or(text);

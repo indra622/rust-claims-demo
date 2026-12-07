@@ -20,7 +20,7 @@ class ParseError(Exception):
     def __init__(self, kind: int, message: str):
         super().__init__(message)
         self.kind = kind
-        self.message = message  # str(e)도 이 문장이 된다(Exception이 기본 문자열 모양을 정함)
+        self.message = message  # str(e)도 이 문장 (Exception의 기본 모양)
 # [튜토리얼 10 끝]
 
 

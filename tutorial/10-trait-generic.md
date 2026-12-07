@@ -1,16 +1,22 @@
 # 10장. 트레이트와 제네릭
 
-- 앱에서 보기: 대시보드에서 `t`를 누르고 `10` 키(1초 안에 두 숫자)를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다.
+- 앱에서 보기: 대시보드에서 `t`를 누르고 `10` 키(1초 안에 두 숫자)를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다. 왼쪽에 Rust 컴파일 에러, 오른쪽에 같은 실수를 한 Python의 실행 결과가 나옵니다.
 - 이 개념이 걸리는 앱 코드: `rust/src/parse.rs`의 `impl Display for ParseError`, `rust/src/parallel.rs` `keep_last<T>`
-- 아래 "자동" 칸(설명, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
+- 아래 "자동" 칸(설명, Rust와 Python 대비, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
 
 ## 이 단계에서 배우는 것
 
 <!-- 자동: 설명 -->
 - 스터디 범위: **앞으로 배울 것 미리보기**
-- 트레이트(trait)는 "이 기능이 있다"는 약속입니다. Display를 구현한 타입만 {}로 찍을 수 있습니다.
-- 제네릭은 타입을 쓰는 쪽에서 정하는 함수나 타입입니다. keep_last<T>는 어떤 목록이든 끝 n개만 남깁니다.
-- Python: 모든 객체에 기본 문자열 모양이 있습니다. 원하는 모양인지는 실행해 봐야 압니다.
+- 트레이트(trait)는 "이 기능이 있다"는 약속입니다. Display 트레이트를 구현한 타입만 {}로 찍을 수 있습니다.
+- 제네릭(generic)은 타입 자리를 비워 두고 쓰는 쪽에서 채우는 것입니다. keep_last<T>는 어떤 목록이든 끝 n개만 남깁니다.
+
+같은 실수를 하면:
+
+| | 언제 알게 되나 | 누가 막아 주나 | 무슨 일이 생기나 |
+|---|---|---|---|
+| Rust | 컴파일 때 | 컴파일러 | Display를 구현하지 않은 Payment를 {}로 찍으려 하면 빌드되지 않습니다(E0277). |
+| Python | 모른 채 지나감 | 사람 | 모든 객체에 기본 문자열 모양이 있어서 오류가 없습니다. 원하는 모양인지는 실행해 봐야 압니다. |
 <!-- /자동 -->
 
 트레이트(trait)는 "이런 기능을 가진다"는 약속입니다. `Display` 트레이트를 구현한 타입은 `{}`로 찍을 수 있습니다. 이 앱은 `ParseError`에 `Display`를 구현해서, 최근 오류 목록의 문장을 `format!("{}번 줄: {}", 줄 번호, e)`로 만듭니다(`process.rs` `process_lines`). `#[derive(Debug)]`도 트레이트 구현을 자동으로 만드는 것입니다. `{:?}`로 찍는 개발자용 모양입니다.
@@ -46,10 +52,17 @@ recent[-2:] (어떤 원소 목록이든) -> [2, 3], ['나', '다']
 소스의 `[튜토리얼 10 시작]` ~ `[튜토리얼 10 끝]` 표시 사이입니다. 앱 화면도 같은 구간을 보여 줍니다.
 
 <!-- 자동: 코드 -->
+화면에서는 왼쪽에 Rust, 오른쪽에 Python을 두고, 아래 표의 줄을 같은 높이에 맞춥니다. "차이" 줄은 ▶ 표시와 노란 글자로 강조합니다.
+
+| Rust 줄 | Python 줄 | |
+|---|---|---|
+| 57: `impl fmt::Display for ParseError {` | 17: `class ParseError(Exception):` | 차이 |
+| 59: `f.write_str(&self.message())` | 23: `self.message = message  # str(e)도 이 문장 (Exception의 기본 모양)` | 짝 |
+
 Rust `rust/src/parse.rs:56-61`
 
 ```rust
-/// Display 트레이트: `{}`로 찍을 때의 모양을 정한다. 최근 오류 목록이 이 모양을 쓴다.
+/// Display: `{}`로 찍을 때의 모양. 최근 오류 목록이 쓴다.
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message())
@@ -60,7 +73,7 @@ impl fmt::Display for ParseError {
 Rust `rust/src/parallel.rs:23-27`
 
 ```rust
-/// 목록의 끝 n개만 남긴다. `<T>`: 원소 타입은 부르는 쪽이 정한다(제네릭). 여기서는 String 목록에 쓴다.
+/// 끝 n개만 남긴다. `<T>`: 원소 타입은 부르는 쪽이 정한다(제네릭).
 pub fn keep_last<T>(items: &mut Vec<T>, n: usize) {
     let skip = items.len().saturating_sub(n);
     items.drain(..skip);
@@ -76,7 +89,7 @@ class ParseError(Exception):
     def __init__(self, kind: int, message: str):
         super().__init__(message)
         self.kind = kind
-        self.message = message  # str(e)도 이 문장이 된다(Exception이 기본 문자열 모양을 정함)
+        self.message = message  # str(e)도 이 문장 (Exception의 기본 모양)
 ```
 <!-- /자동 -->
 

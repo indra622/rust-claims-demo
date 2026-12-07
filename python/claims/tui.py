@@ -117,7 +117,7 @@ class App:
             self.job = Job(self.path, self.threads)
 
     def on_tutorial_key(self, ch):
-        """←/→·Enter 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로."""
+        """←/→ 또는 Enter로 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로."""
         last = len(tv.STEPS)
         if ch in (27, ord("t")):
             self.leave_tutorial()

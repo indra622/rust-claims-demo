@@ -2,7 +2,7 @@
 
 - 태그: `scene-4`
 - 걸리는 시간: 약 5분
-- 관련 장: 05장(스레드와 Send/Sync), 06장(Mutex, Arc)
+- 관련 튜토리얼 단계: 6단계 빌림, 12단계 스레드 안전 ([tutorial/12-send-sync.md](../tutorial/12-send-sync.md)). 이전 판에서는 05장, 06장
 
 ## 이야기
 

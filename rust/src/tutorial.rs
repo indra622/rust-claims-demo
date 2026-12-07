@@ -87,7 +87,13 @@ pub struct Step {
     pub title: String,
     pub level: String,
     pub explain: Vec<String>,
-    pub python_note: String,
+    /// 같은 실수를 Rust에서 하면 / Python에서 하면
+    pub rust_vs: Contrast,
+    pub python_vs: Contrast,
+    /// Python에서 이 실수를 일부 막는 수단 (없으면 빈 문자열)
+    pub note: String,
+    /// 코드 나란히 보기에서 같은 높이에 둘 줄 (차이 줄은 강조)
+    pub pairs: Vec<Pair>,
     pub rust_mistake: Option<Mistake>,
     pub python_mistake: Option<String>,
 }
@@ -114,7 +120,10 @@ pub fn parse_steps(text: &str) -> Vec<Step> {
         match key.trim() {
             "배움" => step.level = value.to_string(),
             "설명" => step.explain.push(value.to_string()),
-            "파이썬" => step.python_note = value.to_string(),
+            "러스트대비" => step.rust_vs = Contrast::parse(value),
+            "파이썬대비" => step.python_vs = Contrast::parse(value),
+            "보완" => step.note = value.to_string(),
+            "짝" | "차이" => step.pairs.push(Pair::parse(value, key.trim() == "차이")),
             "러스트실수" => {
                 let parts: Vec<&str> = value.split(" | ").map(str::trim).collect(); // 코드 속 |n|과 헷갈리지 않게
                 step.rust_mistake = Some(match parts.as_slice() {
@@ -398,9 +407,134 @@ pub fn track(number: &str) -> Vec<String> {
     }
 }
 
+// ---- Rust와 Python 대비 ----------------------------------------------------------
+
+/// 실수를 언제 알게 되나. steps.txt는 이 중 하나만 쓴다.
+pub const WHEN: [&str; 4] = ["컴파일 때", "실행 중 오류", "모른 채 지나감", "해당 없음"];
+
+#[derive(Debug, Clone, Default)]
+pub struct Contrast {
+    /// 언제 알게 되나 (WHEN 중 하나)
+    pub when: String,
+    /// 누가 막아 주나 (비면 해당 없음)
+    pub who: String,
+    pub text: String,
+}
+
+impl Contrast {
+    fn parse(value: &str) -> Contrast {
+        let parts: Vec<&str> = value.split(" | ").map(str::trim).collect();
+        match parts.as_slice() {
+            [when, who, text] => Contrast { when: when.to_string(), who: who.to_string(), text: text.to_string() },
+            _ => panic!("steps.txt 대비 형식이 틀림(언제 | 누가 | 문장): {}", value),
+        }
+    }
+
+    /// 화면에 보이는 한 줄: "(컴파일 때, 컴파일러) 문장"
+    pub fn line(&self) -> String {
+        if self.who.is_empty() {
+            format!("({}) {}", self.when, self.text)
+        } else {
+            format!("({}, {}) {}", self.when, self.who, self.text)
+        }
+    }
+}
+
+/// 코드 나란히 보기의 짝. 각 쪽은 그 단계 코드 조각에서 딱 한 줄에 들어 있는 글자다. None이면 그쪽은 없음("-").
+#[derive(Debug, Clone, Default)]
+pub struct Pair {
+    pub rust: Option<String>,
+    pub python: Option<String>,
+    pub highlight: bool,
+}
+
+impl Pair {
+    fn parse(value: &str, highlight: bool) -> Pair {
+        let side = |s: &str| if s == "-" { None } else { Some(s.to_string()) };
+        match value.split(" | ").map(str::trim).collect::<Vec<_>>().as_slice() {
+            [rust, python] => Pair { rust: side(rust), python: side(python), highlight },
+            _ => panic!("steps.txt 짝/차이 형식이 틀림(Rust | Python): {}", value),
+        }
+    }
+}
+
+/// 코드 칸의 한 줄: 구간 사이 구분 줄 또는 코드 줄.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Item {
+    /// 두 번째 구간부터 앞에 붙는 "⋮ 경로:줄"
+    Gap(String),
+    /// (줄 번호, 코드)
+    Code(usize, String),
+}
+
+pub fn items(regions: &[Region]) -> Vec<Item> {
+    let mut out = Vec::new();
+    for (k, r) in regions.iter().enumerate() {
+        if k > 0 {
+            out.push(Item::Gap(format!("{}:{}", r.path, r.start)));
+        }
+        out.extend(r.lines.iter().enumerate().map(|(j, l)| Item::Code(r.start + j, l.clone())));
+    }
+    out
+}
+
+/// 글자 조각이 들어 있는 코드 줄의 자리. 딱 한 줄이어야 한다.
+fn find_one(items: &[Item], probe: &str) -> Result<usize, String> {
+    let hits: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| matches!(it, Item::Code(_, text) if text.contains(probe)))
+        .map(|(i, _)| i)
+        .collect();
+    match hits.as_slice() {
+        [one] => Ok(*one),
+        _ => Err(format!("'{}'가 든 줄이 {}개 (1개여야 함)", probe, hits.len())),
+    }
+}
+
+/// 짝 하나의 줄 자리: (Rust 자리, Python 자리, 강조). 없는 쪽은 None.
+pub type Anchor = (Option<usize>, Option<usize>, bool);
+
+/// 짝을 줄 자리로 바꾼다. 두 쪽 다 있는 짝은 위에서 아래 순서여야 한다.
+pub fn anchors(step: &Step) -> Result<Vec<Anchor>, String> {
+    let rust = items(&snippet(&step.number, true));
+    let python = items(&snippet(&step.number, false));
+    let mut out = Vec::new();
+    let (mut last_r, mut last_p) = (None, None);
+    for pair in &step.pairs {
+        let r = pair.rust.as_deref().map(|p| find_one(&rust, p)).transpose()?;
+        let p = pair.python.as_deref().map(|p| find_one(&python, p)).transpose()?;
+        if let (Some(r), Some(p)) = (r, p) {
+            if last_r.is_some_and(|l| r <= l) || last_p.is_some_and(|l| p <= l) {
+                return Err(format!("{}단계: 짝 '{:?}'의 순서가 앞 짝보다 위", step.number, pair.rust));
+            }
+            last_r = Some(r);
+            last_p = Some(p);
+        }
+        out.push((r, p, pair.highlight));
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contrasts_pairs_and_notes_are_well_formed() {
+        for step in steps() {
+            for c in [&step.rust_vs, &step.python_vs] {
+                assert!(WHEN.contains(&c.when.as_str()), "{}: 언제 '{}'", step.number, c.when);
+                assert!(!c.text.is_empty(), "{}: 대비 문장", step.number);
+            }
+            assert_eq!(step.rust_vs.when, "컴파일 때", "{}", step.number);
+            assert!(!step.pairs.is_empty(), "{}: 짝이 없음", step.number);
+            assert!(step.pairs.iter().any(|p| p.highlight), "{}: 강조할 차이 줄이 없음", step.number);
+            if let Err(e) = anchors(step) {
+                panic!("{}: {}", step.number, e);
+            }
+        }
+    }
 
     #[test]
     fn every_step_has_code_in_both_languages() {

@@ -20,12 +20,12 @@ impl Tally {
         self.errors.iter().sum()
     }
 
-    /// 지급 + 반려 + 정밀 심사 + 오류 = 전체 줄. 이 식이 깨지면 어디선가 청구가 사라진 것이다.
+    /// 지급 + 반려 + 정밀 심사 + 오류 = 전체 줄. 깨지면 청구가 사라진 것.
     pub fn accounted(&self) -> u64 {
         self.paid + self.rejected + self.review + self.error_total()
     }
 
-    /// 두 구현을 비교하기 위한 한 줄 요약. 이 줄이 같으면 집계 결과가 같다.
+    /// 두 구현 비교용 한 줄 요약. 같으면 집계 결과가 같다.
     pub fn result_line(&self) -> String {
         let errors: Vec<String> = self.errors.iter().map(|n| n.to_string()).collect();
         // [튜토리얼 11 끝]

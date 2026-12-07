@@ -1,16 +1,22 @@
 # 05장. Copy와 Clone
 
-- 앱에서 보기: 대시보드에서 `t`를 누르고 `5` 키를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다.
+- 앱에서 보기: 대시보드에서 `t`를 누르고 `5` 키를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다. 왼쪽에 Rust 컴파일 에러, 오른쪽에 같은 실수를 한 Python의 실행 결과가 나옵니다.
 - 이 개념이 걸리는 앱 코드: `rust/src/parallel.rs` 스레드 안의 묶음 처리 반복문, `rust/src/model.rs`의 `#[derive(Clone, Copy)]`
-- 아래 "자동" 칸(설명, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
+- 아래 "자동" 칸(설명, Rust와 Python 대비, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
 
 ## 이 단계에서 배우는 것
 
 <!-- 자동: 설명 -->
 - 스터디 범위: **스터디 2주차까지 배운 것**
-- u64 같은 작은 값은 Copy 타입이라 넘겨도 원래 변수를 계속 씁니다. String과 Vec은 넘기면 이동합니다.
-- 이동한 뒤에도 원래 값이 필요하면 clone으로 따로 복사합니다. 복사는 메모리를 더 쓰므로 필요한 곳에만 씁니다.
-- Python: 대입과 extend는 같은 객체를 함께 가리킬 뿐 복사하지 않습니다. 복사가 필요하면 copy()를 직접 부릅니다.
+- u64 같은 작은 값은 Copy 타입입니다. 넘기면 복사되어 원래 변수를 계속 씁니다. String과 Vec은 넘기면 이동합니다.
+- 이동한 뒤에도 원래 값이 필요하면 clone(복제)으로 따로 복사합니다. 복사는 메모리를 더 쓰므로 필요한 곳에만 씁니다.
+
+같은 실수를 하면:
+
+| | 언제 알게 되나 | 누가 막아 주나 | 무슨 일이 생기나 |
+|---|---|---|---|
+| Rust | 컴파일 때 | 컴파일러 | 복사하지 않고 넘긴 목록을 또 쓰면 빌드되지 않습니다(E0382). |
+| Python | 모른 채 지나감 | 사람 | 대입(recent = part_recent)은 같은 리스트에 이름을 하나 더 붙일 뿐입니다. 한쪽을 비우면 다른 쪽도 비고, 오류는 없습니다. |
 <!-- /자동 -->
 
 스레드는 8,192줄(`BATCH`)마다 처리 결과를 두 군데에 보냅니다. 화면에 보여 줄 진행 상황(`progress.add`)과 자기 몫의 최근 오류(`recent`)입니다. `progress.add`는 `part_recent`를 값으로 받아 가져갑니다(이동). 그래서 그 전에 `recent.extend(part_recent.iter().cloned())`로 문자열을 하나씩 복사해 내 몫을 남깁니다. 오류 메시지는 묶음마다 많아야 5개라 복사하는 양이 작습니다.
@@ -46,6 +52,16 @@ claim_id[:] is claim_id -> True (str은 복사본을 만들 필요가 없음)
 소스의 `[튜토리얼 05 시작]` ~ `[튜토리얼 05 끝]` 표시 사이입니다. 앱 화면도 같은 구간을 보여 줍니다.
 
 <!-- 자동: 코드 -->
+화면에서는 왼쪽에 Rust, 오른쪽에 Python을 두고, 아래 표의 줄을 같은 높이에 맞춥니다. "차이" 줄은 ▶ 표시와 노란 글자로 강조합니다.
+
+| Rust 줄 | Python 줄 | |
+|---|---|---|
+| 107: `for (b, batch) in chunk.chunks(BATCH).enumerate() {` | 85: `for start in range(0, len(chunk), BATCH):` | 짝 |
+| 111: `process_lines(batch, line_no, &mut part, &mut part_recent, KEEP_RECENT);` | 87: `process_lines(chunk[start:start + BATCH], first_line_no + start, part, part_recent, KEEP_RECENT)` | 짝 |
+| 112: `tally.merge(&part);` | 88: `merge(tally, part)` | 짝 |
+| 113: `recent.extend(part_recent.iter().cloned());` | 89: `recent.extend(part_recent)  # 복사 없이 같은 문자열 객체를 가리킴` | 차이 |
+| 114: `progress.add(i, &part, part_recent);` | 90: `progress.add(index, part, part_recent)` | 차이 |
+
 Rust `rust/src/parallel.rs:107-115`
 
 ```rust
@@ -67,7 +83,7 @@ for start in range(0, len(chunk), BATCH):
     part, part_recent = Tally(), []
     process_lines(chunk[start:start + BATCH], first_line_no + start, part, part_recent, KEEP_RECENT)
     merge(tally, part)
-    recent.extend(part_recent)  # 문자열을 복사하지 않고 같은 객체를 함께 가리킨다
+    recent.extend(part_recent)  # 복사 없이 같은 문자열 객체를 가리킴
     progress.add(index, part, part_recent)
 ```
 <!-- /자동 -->

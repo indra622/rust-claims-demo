@@ -1,16 +1,22 @@
 # 06장. 빌림: &와 &mut
 
-- 앱에서 보기: 대시보드에서 `t`를 누르고 `6` 키를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다.
+- 앱에서 보기: 대시보드에서 `t`를 누르고 `6` 키를 누르거나 `→`로 넘깁니다. `x`를 누르면 "직접 해 보기"가 나옵니다. 왼쪽에 Rust 컴파일 에러, 오른쪽에 같은 실수를 한 Python의 실행 결과가 나옵니다.
 - 이 개념이 걸리는 앱 코드: `rust/src/process.rs` `Tally::merge`, `Tally::record_payment`, `rust/src/parallel.rs`의 `tally.merge(&part)`
-- 아래 "자동" 칸(설명, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
+- 아래 "자동" 칸(설명, Rust와 Python 대비, 따라가기 값, 코드, 출력)은 `python3 -I tools/tutorial_docs.py`가 실제 소스와 저장한 결과로 채웁니다. 손으로 고치지 마세요.
 
 ## 이 단계에서 배우는 것
 
 <!-- 자동: 설명 -->
 - 스터디 범위: **2주차에 일부 배움 + 미리보기**
-- &는 값을 빌려 읽기만 하고, &mut는 빌려서 고칩니다. 빌려준 값은 함수가 끝나면 그대로 돌려받습니다.
-- 규칙: 고치는 빌림(&mut)이 있는 동안에는 다른 빌림이 없어야 합니다. 한 값을 동시에 한 곳에서만 고칩니다.
-- Python: 객체를 넘기면 받은 쪽이 언제든 읽고 고칩니다. 같은 객체를 두 자리에 넘겨도 막지 않습니다.
+- &는 값을 빌려(borrow) 읽기만 하고, &mut는 빌려서 고칩니다. 빌려준 값은 함수가 끝나면 그대로 돌려받습니다.
+- 규칙: 고치는 빌림(&mut)이 있는 동안에는 다른 빌림이 없어야 합니다. 한 값은 한 번에 한 곳에서만 고칩니다.
+
+같은 실수를 하면:
+
+| | 언제 알게 되나 | 누가 막아 주나 | 무슨 일이 생기나 |
+|---|---|---|---|
+| Rust | 컴파일 때 | 컴파일러 | 집계표를 자기 자신과 합치는 코드는 빌드되지 않습니다(E0502). |
+| Python | 모른 채 지나감 | 사람, 테스트 | merge(total, total)도 실행됩니다. 지급 1건이 2건, 185,300원이 370,600원이 됩니다. |
 <!-- /자동 -->
 
 `Tally::merge`는 `&mut self`(고칠 집계표)와 `&Tally`(읽기만 할 집계표)를 받습니다. 둘 다 빌림이라, `merge`가 끝나면 두 집계표 모두 원래 주인에게 그대로 있습니다. 2주차 빌림 맛보기에서 본 `&`에, 고치는 빌림 `&mut`가 더해진 것입니다.
@@ -44,6 +50,18 @@ merge(total, tally) -> total.paid_total 185,300, tally.paid_total 185,300
 소스의 `[튜토리얼 06 시작]` ~ `[튜토리얼 06 끝]` 표시 사이입니다. 앱 화면도 같은 구간을 보여 줍니다.
 
 <!-- 자동: 코드 -->
+화면에서는 왼쪽에 Rust, 오른쪽에 Python을 두고, 아래 표의 줄을 같은 높이에 맞춥니다. "차이" 줄은 ▶ 표시와 노란 글자로 강조합니다.
+
+| Rust 줄 | Python 줄 | |
+|---|---|---|
+| 45: `pub fn merge(&mut self, other: &Tally) {` | 61: `def merge(total: Tally, other: Tally):` | 차이 |
+| 46: `self.lines += other.lines;` | 62: `total.lines += other.lines` | 짝 |
+| 47: `self.paid += other.paid;` | 63: `total.paid += other.paid` | 짝 |
+| 48: `self.paid_total += other.paid_total;` | 64: `total.paid_total += other.paid_total` | 짝 |
+| 49: `self.rejected += other.rejected;` | 65: `total.rejected += other.rejected` | 짝 |
+| 50: `self.review += other.review;` | 66: `total.review += other.review` | 짝 |
+| 51: `for (mine, theirs) in self.errors.iter_mut().zip(other.errors.iter()) {` | 67: `for i, n in enumerate(other.errors):` | 짝 |
+
 Rust `rust/src/process.rs:45-54`
 
 ```rust

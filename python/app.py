@@ -17,7 +17,7 @@ from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
 USAGE = """사용법: python3 -I python/app.py <run|bench|tutorial> <csv> [--threads N] [--guide] [--demo 이름]
   run       대시보드 (--guide를 붙이면 tutorial과 같음)
   bench     화면 없이 결과와 측정값만 출력
-  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌
+  tutorial  Rust 개념 튜토리얼(14단계)부터 엶. 끝나면 대시보드로 감
   --demo    라이브 데모 장면 켜기 (demo/ 대본 참고)"""
 
 
@@ -49,7 +49,7 @@ def parse_args(raw):
 
 
 def bench(args):
-    """화면 없이 처리하고 결과와 측정값만 출력한다. (07장에서 측정을 자세히 함)"""
+    """화면 없이 처리하고 결과와 측정값만 출력한다. (측정은 docs/measure.md에서 자세히 다룬다)"""
     t0 = time.perf_counter()
     try:
         text = read_text(args["path"])

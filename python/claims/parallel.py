@@ -86,11 +86,11 @@ def run_parallel(lines, threads, progress=None) -> ParallelResult:
             part, part_recent = Tally(), []
             process_lines(chunk[start:start + BATCH], first_line_no + start, part, part_recent, KEEP_RECENT)
             merge(tally, part)
-            recent.extend(part_recent)  # 문자열을 복사하지 않고 같은 객체를 함께 가리킨다
+            recent.extend(part_recent)  # 복사 없이 같은 문자열 객체를 가리킴
             progress.add(index, part, part_recent)
         # [튜토리얼 05 끝]
         # [튜토리얼 12 시작]
-        results[index] = (tally, recent[-KEEP_RECENT:])  # 자기 칸에만 쓴다 (사람이 지키는 약속)
+        results[index] = (tally, recent[-KEEP_RECENT:])  # 자기 칸에만 쓴다 (사람이 지킬 약속)
         # [튜토리얼 12 끝]
 
     # [튜토리얼 12 시작]

@@ -1,7 +1,8 @@
 //! 튜토리얼 화면 그리기. 내용은 tutorial.rs가 만들고, 여기서는 칸에 맞춰 줄을 나누고 그린다.
 //!
-//! 화면 (위에서 아래로): 설명 | 청구 한 건 따라가기 | Rust 코드 · Python 코드 (좌우) | (키 안내는 tui.rs)
-//! x를 누르면 코드 자리에 "직접 해 보기"(저장한 cargo check 출력과 Python 실행 결과)가 나온다.
+//! 화면 (위에서 아래로): 설명과 Rust/Python 대비, 청구 한 건 따라가기, 코드 나란히 보기(왼쪽 Rust, 오른쪽 Python).
+//! 키 안내 줄은 tui.rs가 그린다.
+//! x를 누르면 코드 자리에 "직접 해 보기"가 나온다: 왼쪽 Rust 컴파일 에러, 오른쪽 Python 실행 결과(둘 다 저장한 실제 출력).
 
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -9,10 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::Frame;
 
-use crate::tutorial::{level_label, region_label, snippet, steps, track, tryit, Region, Step, TRACKED_ID};
-
-/// 이 폭보다 넓으면 직접 해 보기 화면도 좌우로 나눈다. 좁으면 위아래로 쌓는다.
-const WIDE: u16 = 150;
+use crate::tutorial::{anchors, items, level_label, region_label, snippet, steps, track, tryit, Item, Region, Step, TRACKED_ID};
 
 pub fn width(s: &str) -> usize {
     Span::raw(s).width()
@@ -39,23 +37,7 @@ pub fn hard_wrap(s: &str, cols: usize) -> Vec<String> {
 
 /// 띄어쓰기 단위로 나눈다. 설명 글용. 한 낱말이 한 줄보다 길면 글자 단위로 자른다.
 pub fn word_wrap(s: &str, cols: usize) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    for word in s.split(' ') {
-        let candidate = if current.is_empty() { word.to_string() } else { format!("{} {}", current, word) };
-        if width(&candidate) <= cols {
-            current = candidate;
-            continue;
-        }
-        if !current.is_empty() {
-            out.push(std::mem::take(&mut current));
-        }
-        let mut pieces = hard_wrap(word, cols);
-        current = pieces.pop().unwrap_or_default();
-        out.extend(pieces);
-    }
-    out.push(current);
-    out
+    wrap_widths(s, cols, cols)
 }
 
 fn dim() -> Style {
@@ -79,13 +61,21 @@ fn labeled(label: &'static str, color: Color, text: &str, cols: usize) -> Vec<Li
         .collect()
 }
 
-/// 설명 칸의 줄들.
+/// 대비 줄 머리말. 괄호 안 두 칸이 무엇인지 알려 준다.
+pub const CONTRAST_HEAD: &str = "같은 실수를 하면 (언제 알게 되나, 누가 막아 주나)";
+
+/// 설명 칸의 줄들: 설명, Rust/Python 대비, Python의 보완 수단.
 pub fn explain_rows(step: &Step, cols: usize) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
     for text in &step.explain {
         rows.extend(labeled("• ", Color::Cyan, text, cols));
     }
-    rows.extend(labeled("Python  ", Color::LightBlue, &step.python_note, cols));
+    rows.push(Line::styled(CONTRAST_HEAD, dim()));
+    rows.extend(labeled("Rust    ", Color::LightRed, &step.rust_vs.line(), cols));
+    rows.extend(labeled("Python  ", Color::LightBlue, &step.python_vs.line(), cols));
+    if !step.note.is_empty() {
+        rows.extend(labeled("참고    ", Color::Gray, &step.note, cols));
+    }
     rows
 }
 
@@ -96,32 +86,128 @@ pub fn track_rows(step: &Step, cols: usize) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// 코드 조각을 줄 번호와 함께. 긴 줄은 접어서 다음 줄에 이어 쓴다(줄 번호 칸은 비움).
-pub fn code_rows(regions: &[Region], cols: usize) -> Vec<Line<'static>> {
-    let gutter = regions
-        .iter()
-        .map(|r| (r.start + r.lines.len()).to_string().len())
-        .max()
-        .unwrap_or(1);
-    let body = cols.saturating_sub(gutter + 3).max(8);
-    let mut rows = Vec::new();
-    for (k, r) in regions.iter().enumerate() {
-        if k > 0 {
-            let text = format!("{:>w$} ⋮ {}:{}", "", r.path, r.start, w = gutter);
-            rows.extend(hard_wrap(&text, cols).into_iter().map(|t| Line::styled(t, dim())));
+/// 띄어쓰기 단위로 접는다. 첫 줄은 first칸, 나머지는 rest칸. 한 낱말이 한 줄보다 길 때만 글자 단위로 자른다.
+fn wrap_widths(text: &str, first: usize, rest: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for word in text.split(' ') {
+        let room = if out.is_empty() { first } else { rest };
+        let candidate = if current.is_empty() { word.to_string() } else { format!("{} {}", current, word) };
+        if width(&candidate) <= room {
+            current = candidate;
+            continue;
         }
-        for (j, line) in r.lines.iter().enumerate() {
-            for (m, piece) in hard_wrap(line, body).into_iter().enumerate() {
-                let number = if m == 0 { format!("{:>w$}", r.start + j, w = gutter) } else { " ".repeat(gutter) };
-                rows.push(Line::from(vec![
-                    Span::styled(number, dim()),
-                    Span::styled(" │ ", dim()),
-                    Span::raw(piece),
-                ]));
-            }
+        if !current.is_empty() {
+            out.push(std::mem::take(&mut current));
         }
+        let room = if out.is_empty() { first } else { rest };
+        let mut pieces = hard_wrap(word, room);
+        current = pieces.pop().unwrap_or_default();
+        out.extend(pieces);
     }
-    rows
+    out.push(current);
+    out
+}
+
+/// 앞부분 head는 첫 줄에 그대로 두고, 나머지를 접는다. 이어지는 줄은 hang칸 들여 쓴다.
+fn hang(head: &str, body: &str, hang: usize, cols: usize) -> Vec<String> {
+    let first = cols.saturating_sub(width(head)).max(8);
+    let rest = cols.saturating_sub(hang).max(8);
+    wrap_widths(body, first, rest)
+        .into_iter()
+        .enumerate()
+        .map(|(i, piece)| if i == 0 { format!("{}{}", head, piece) } else { format!("{}{}", " ".repeat(hang), piece) })
+        .collect()
+}
+
+/// 코드 한 줄을 접는다. 첫 줄은 원래 들여쓰기 그대로, 이어지는 줄은 두 칸 더 들인다.
+pub fn code_wrap(line: &str, cols: usize) -> Vec<String> {
+    let body = line.trim_start_matches(' ');
+    let indent = line.len() - body.len();
+    hang(&line[..indent], body, indent + 2, cols)
+}
+
+/// 컴파일러 출력 한 줄을 접는다. " 76 |     코드"처럼 줄 번호 칸이 있으면 이어지는 줄을 "| " 뒤에 맞춘다.
+pub fn output_wrap(line: &str, cols: usize) -> Vec<String> {
+    let bar = line.find('|').filter(|&i| line[..i].chars().all(|c| c == ' ' || c.is_ascii_digit()));
+    let Some(i) = bar else { return code_wrap(line, cols) };
+    let rest = &line[i + 1..];
+    let body = rest.trim_start_matches(' ');
+    let head = &line[..line.len() - body.len()];
+    hang(head, body, (i + 2).min(width(head)), cols)
+}
+
+fn gutter_of(items: &[Item]) -> usize {
+    items
+        .iter()
+        .map(|it| match it {
+            Item::Code(n, _) => n.to_string().len(),
+            Item::Gap(_) => 1,
+        })
+        .max()
+        .unwrap_or(1)
+}
+
+/// 코드 칸의 한 줄(구분 줄 또는 코드 줄)을 화면 줄로. 강조 줄은 ▶ 표시와 노란 글자.
+fn item_rows(item: &Item, gutter: usize, cols: usize, highlight: bool) -> Vec<Line<'static>> {
+    let body = cols.saturating_sub(gutter + 3).max(8);
+    match item {
+        Item::Gap(label) => code_wrap(&format!("{:>w$} ⋮ {}", "", label, w = gutter), cols)
+            .into_iter()
+            .map(|t| Line::styled(t, dim()))
+            .collect(),
+        Item::Code(number, text) => code_wrap(text, body)
+            .into_iter()
+            .enumerate()
+            .map(|(m, piece)| {
+                let n = if m == 0 { format!("{:>w$}", number, w = gutter) } else { " ".repeat(gutter) };
+                let (bar, style) = if highlight {
+                    (Span::styled(" ▶ ", Style::new().fg(Color::Yellow)), Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD))
+                } else {
+                    (Span::styled(" │ ", dim()), Style::new())
+                };
+                Line::from(vec![Span::styled(n, dim()), bar, Span::styled(piece, style)])
+            })
+            .collect(),
+    }
+}
+
+fn blank_row(gutter: usize) -> Line<'static> {
+    Line::from(vec![Span::raw(" ".repeat(gutter)), Span::styled(" │ ", dim())])
+}
+
+/// 코드 나란히 보기: (왼쪽 Rust 줄들, 오른쪽 Python 줄들). steps.txt의 짝은 같은 높이에 오도록 짧은 쪽에 빈 줄을 넣는다.
+pub fn code_columns(step: &Step, rust_cols: usize, python_cols: usize) -> (Vec<Line<'static>>, Vec<Line<'static>>) {
+    let rust = items(&snippet(&step.number, true));
+    let python = items(&snippet(&step.number, false));
+    let marks = anchors(step).unwrap_or_default();
+    let lit_r: Vec<usize> = marks.iter().filter(|m| m.2).filter_map(|m| m.0).collect();
+    let lit_p: Vec<usize> = marks.iter().filter(|m| m.2).filter_map(|m| m.1).collect();
+    let (gr, gp) = (gutter_of(&rust), gutter_of(&python));
+    let rows_r = |i: usize| item_rows(&rust[i], gr, rust_cols, lit_r.contains(&i));
+    let rows_p = |j: usize| item_rows(&python[j], gp, python_cols, lit_p.contains(&j));
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    let (mut i, mut j) = (0, 0);
+    let even = |left: &mut Vec<Line<'static>>, right: &mut Vec<Line<'static>>| {
+        while left.len() < right.len() {
+            left.push(blank_row(gr));
+        }
+        while right.len() < left.len() {
+            right.push(blank_row(gp));
+        }
+    };
+    for (r, p) in marks.iter().filter_map(|m| Some((m.0?, m.1?))) {
+        left.extend((i..r).flat_map(rows_r));
+        right.extend((j..p).flat_map(rows_p));
+        even(&mut left, &mut right);
+        left.extend(rows_r(r));
+        right.extend(rows_p(p));
+        even(&mut left, &mut right);
+        (i, j) = (r + 1, p + 1);
+    }
+    left.extend((i..rust.len()).flat_map(rows_r));
+    right.extend((j..python.len()).flat_map(rows_p));
+    (left, right)
 }
 
 /// 저장한 cargo check 출력. 에러 줄은 빨강, 위치 줄은 하늘색, 바꾼 줄은 노랑.
@@ -140,7 +226,7 @@ pub fn rust_try_rows(number: &str, cols: usize) -> Vec<Line<'static>> {
         } else {
             Style::new()
         };
-        rows.extend(hard_wrap(line, cols).into_iter().map(|t| Line::styled(t, style)));
+        rows.extend(output_wrap(line, cols).into_iter().map(|t| Line::styled(t, style)));
     }
     rows
 }
@@ -150,7 +236,7 @@ pub fn python_try_rows(number: &str, cols: usize) -> (Vec<Line<'static>>, Vec<Li
     let Some((_, mistakes, output)) = tryit(number) else { return (Vec::new(), Vec::new()) };
     let mut head = vec![Line::styled(format!("실수한 줄 (concepts/tryit/{}.py):", number), dim())];
     for m in mistakes {
-        head.extend(hard_wrap(m, cols).into_iter().map(|t| Line::styled(t, Style::new().fg(Color::Yellow))));
+        head.extend(code_wrap(m, cols).into_iter().map(|t| Line::styled(t, Style::new().fg(Color::Yellow))));
     }
     head.push(Line::styled(format!("$ python3 -I concepts/tryit/{}.py", number), dim()));
     let lines: Vec<&str> = output.lines().collect();
@@ -161,7 +247,7 @@ pub fn python_try_rows(number: &str, cols: usize) -> (Vec<Line<'static>>, Vec<Li
         } else {
             Style::new()
         };
-        out.extend(hard_wrap(line, cols).into_iter().map(|t| Line::styled(t, style)));
+        out.extend(code_wrap(line, cols).into_iter().map(|t| Line::styled(t, style)));
     }
     (head, out)
 }
@@ -215,14 +301,14 @@ pub fn draw(frame: &mut Frame, area: Rect, step: usize, show_try: bool) {
     ])
     .areas(area);
 
-    let title = format!(" {}/{} {} · {} ", s.number, all.len(), s.title, level_label(&s.level));
+    let title = format!(" {}/{} {} ({}) ", s.number, all.len(), s.title, level_label(&s.level));
     frame.render_widget(
         Paragraph::new(explain).block(pane(title, Color::Cyan)),
         top,
     );
     if !show_try {
-        let title = format!(" 청구 한 건 따라가기: {} (실손, 185,300원) · Rust에서 실제로 나온 값 ", TRACKED_ID);
-        let short = format!(" 따라가기: {} · Rust 실제 값 ", TRACKED_ID);
+        let title = format!(" 청구 한 건 따라가기: {} (실손, 185,300원), Rust에서 실제로 나온 값 ", TRACKED_ID);
+        let short = format!(" 따라가기: {}, Rust 실제 값 ", TRACKED_ID);
         let title = fit_title(title, short, middle.width as usize);
         frame.render_widget(Paragraph::new(tracked).block(pane(title, Color::Green)), middle);
         draw_code(frame, body, s);
@@ -233,10 +319,10 @@ pub fn draw(frame: &mut Frame, area: Rect, step: usize, show_try: bool) {
 
 fn draw_code(frame: &mut Frame, area: Rect, s: &Step) {
     let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
-    for (rect, rust) in [(left, true), (right, false)] {
+    let (rust_rows, python_rows) = code_columns(s, left.width.saturating_sub(2) as usize, right.width.saturating_sub(2) as usize);
+    for (rect, rust, rows) in [(left, true, rust_rows), (right, false, python_rows)] {
         let regions = snippet(&s.number, rust);
-        let cols = rect.width.saturating_sub(2) as usize;
-        let rows = keep_head(code_rows(&regions, cols), rect.height.saturating_sub(2) as usize, "소스에서 보세요");
+        let rows = keep_head(rows, rect.height.saturating_sub(2) as usize, "소스에서 보세요");
         let (name, color) = if rust { ("Rust", Color::LightRed) } else { ("Python", Color::LightBlue) };
         let title = fit_title(
             format!(" {} {} ", name, region_label(&regions)),
@@ -247,33 +333,20 @@ fn draw_code(frame: &mut Frame, area: Rect, s: &Step) {
     }
 }
 
-/// 직접 해 보기: Rust 컴파일 오류(저장한 실제 출력)와 Python 실행 결과(저장한 실제 출력).
-pub fn try_layout(area: Rect, s: &Step) -> (Rect, Rect) {
-    if area.width >= WIDE {
-        let [l, r] = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
-        return (l, r);
-    }
-    let cols = area.width.saturating_sub(2) as usize;
-    let rust_need = rust_try_rows(&s.number, cols).len() as u16 + 2;
-    let (head, out) = python_try_rows(&s.number, cols);
-    let py_need = (head.len() + out.len()) as u16 + 2;
-    let rust_h = if rust_need + py_need <= area.height {
-        rust_need
-    } else {
-        area.height.saturating_sub(py_need.min(area.height / 3).max(8))
-    };
-    let [top, bottom] = Layout::vertical([Constraint::Length(rust_h), Constraint::Min(4)]).areas(area);
-    (top, bottom)
+/// 직접 해 보기: 왼쪽 Rust 컴파일 에러, 오른쪽 Python 실행 결과(둘 다 미리 실행해 저장한 실제 출력).
+pub fn try_layout(area: Rect) -> (Rect, Rect) {
+    let [l, r] = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(area);
+    (l, r)
 }
 
 fn draw_try(frame: &mut Frame, area: Rect, s: &Step) {
-    let (rust_area, py_area) = try_layout(area, s);
+    let (rust_area, py_area) = try_layout(area);
     let cols = rust_area.width.saturating_sub(2) as usize;
     let more = format!("concepts/tryit/{}-rust.txt", s.number);
     let rows = keep_head(rust_try_rows(&s.number, cols), rust_area.height.saturating_sub(2) as usize, &more);
     let title = fit_title(
-        String::from(" Rust: 이 개념을 어기면 · cargo check 실제 출력 (미리 실행해 저장) "),
-        String::from(" Rust: cargo check 실제 출력 "),
+        String::from(" Rust: 컴파일 에러 (cargo check 실제 출력, 저장) "),
+        String::from(" Rust: 컴파일 에러 "),
         rust_area.width as usize,
     );
     frame.render_widget(Paragraph::new(rows).block(pane(title, Color::LightRed)), rust_area);
@@ -290,7 +363,7 @@ fn draw_try(frame: &mut Frame, area: Rect, s: &Step) {
         rows.extend(out);
     }
     let title = fit_title(
-        String::from(" Python: 같은 실수를 실제로 실행한 결과 (저장) "),
+        String::from(" Python: 같은 실수의 실행 결과 (실제 출력, 저장) "),
         String::from(" Python: 실행 결과 "),
         py_area.width as usize,
     );
@@ -301,8 +374,9 @@ fn draw_try(frame: &mut Frame, area: Rect, s: &Step) {
 pub fn contents_rows(cols: usize) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
     let intro = [
-        "청구 처리기 코드에 실제로 쓰인 Rust 개념을 한 단계에 하나씩 짚습니다. 속도 비교는 대시보드와 측정 화면(b)에서 봅니다.",
-        "단계마다: 설명, 청구 한 건 따라가기, Rust 코드와 Python 코드 나란히 보기, x로 직접 해 보기(이 개념을 어기면 생기는 일).",
+        "청구 처리기 코드에 실제로 쓰인 Rust 개념을 한 단계에 하나씩 봅니다. 같은 실수를 Python으로 하면 어떻게 되는지도 나란히 봅니다.",
+        "단계마다: 설명, Rust와 Python 대비(언제 알게 되나, 누가 막아 주나), 청구 한 건 따라가기, 코드 나란히 보기(왼쪽 Rust, 오른쪽 Python, ▶는 차이 나는 줄), x로 직접 해 보기.",
+        "튜토리얼은 속도를 다루지 않습니다. 속도 비교는 대시보드와 측정 화면(b)에서 봅니다.",
         "따라가는 청구: CLM00000009 (시드 42 데이터 10번 줄, 실손, 185,300원, 서류 완료). 모든 단계에서 같은 청구를 봅니다.",
     ];
     for text in intro {
@@ -326,7 +400,7 @@ pub fn contents_rows(cols: usize) -> Vec<Line<'static>> {
     rows.extend(labeled(
         "  ",
         Color::Gray,
-        "Enter나 →: 1단계부터. 숫자: 그 단계로 바로 (10~14는 두 숫자를 1초 안에). t나 Esc: 대시보드로.",
+        "Enter나 →: 1단계부터. 숫자 키: 그 단계로 바로 (10~14단계는 두 숫자를 1초 안에). t나 Esc: 대시보드로.",
         cols,
     ));
     rows

@@ -2,7 +2,7 @@
 
 - 태그: `scene-1`
 - 걸리는 시간: 약 4분
-- 관련 장: 03장(소유권으로 상태 전이)
+- 관련 튜토리얼 단계: 4단계 소유권과 이동 ([tutorial/04-ownership-move.md](../tutorial/04-ownership-move.md)). 이전 판에서는 03장(소유권으로 상태 전이)
 
 ## 이야기
 
@@ -117,7 +117,7 @@ if demo.enabled("double-pay") and not notify(payment):
 
    말할 것: "Python은 끝까지 잘 돌았고 오류도 없습니다. 그런데 지급이 90,641건 늘었고 총액이 203,039,784,510원(약 2천억 원) 많아졌습니다. 우리가 '합계 확인' 줄을 넣어 두지 않았다면 결과만 보고는 알기 어렵습니다."
 
-4. 정리: "Rust가 똑똑해서가 아니라, 03장에서 `pay(self)`로 **타입을 그렇게 설계했기 때문**입니다. `ApprovedClaim`에 `Clone`을 붙이고 `approved.clone().pay()`라고 쓰면 Rust도 두 번 지급합니다."
+4. 정리: "Rust가 똑똑해서가 아니라, `pay(self)`로 **타입을 그렇게 설계했기 때문**입니다(튜토리얼 4단계). `ApprovedClaim`에 `Clone`을 붙이고 `approved.clone().pay()`라고 쓰면 Rust도 두 번 지급합니다."
 
 ## 예상 질문
 

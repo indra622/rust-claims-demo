@@ -43,7 +43,7 @@ class Docs(Enum):
 class Claim:
     claim_id: str
     product: Product
-    amount: int  # 원 단위 정수. float을 쓰면 합계에 오차가 생길 수 있다.
+    amount: int  # 원 단위 정수 (float은 합계에 오차가 생길 수 있음)
     received: str  # 접수일 "YYYY-MM-DD"
     docs: Docs
 # [튜토리얼 02 끝]
@@ -62,7 +62,7 @@ class Payment:
 
 # [튜토리얼 14 시작]
 class ApprovedClaim:
-    """심사를 통과한 청구. 밑줄(_claim)은 "건드리지 말라"는 약속일 뿐 막지는 않는다."""
+    """심사를 통과한 청구. 밑줄(_claim)은 약속일 뿐 막지 않는다."""
 
     def __init__(self, claim: Claim):
         self._claim = claim
@@ -74,7 +74,7 @@ class ApprovedClaim:
         return self._claim
 
     def pay(self) -> Payment:
-        # 두 번 불러도 아무도 막지 않는다. 막으려면 "이미 지급함" 표시를 직접 두고 검사해야 한다.
+        # 두 번 불러도 막지 않는다. 막으려면 검사를 직접 넣는다.
         return Payment(self._claim.claim_id, self._claim.amount)
     # [튜토리얼 04 끝]
 

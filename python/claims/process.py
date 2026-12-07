@@ -21,15 +21,15 @@ class Tally:
         return sum(self.errors)
 
     def accounted(self) -> int:
-        """지급 + 반려 + 정밀 심사 + 오류. 전체 줄 수와 같아야 한다."""
+        """지급 + 반려 + 정밀 심사 + 오류 = 전체 줄."""
         return self.paid + self.rejected + self.review + self.error_total()
 
     def result_line(self) -> str:
-        """두 구현을 비교하기 위한 한 줄 요약."""
+        """두 구현 비교용 한 줄 요약."""
         errors = "/".join(str(n) for n in self.errors)
+    # [튜토리얼 11 끝]
         return (f"RESULT lines={self.lines} paid={self.paid} paid_total={self.paid_total} "
                 f"rejected={self.rejected} review={self.review} errors={errors}")
-    # [튜토리얼 11 끝]
 
     def record_payment(self, payment: Payment):
         self.paid += 1

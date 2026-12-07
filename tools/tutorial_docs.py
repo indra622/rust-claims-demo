@@ -41,10 +41,24 @@ def fence(lang, lines):
     return f"```{lang}\n" + "\n".join(lines) + "\n```\n"
 
 
+def cell(text):
+    return text.replace("|", "\\|")
+
+
 def explain(step):
     out = [f"- 스터디 범위: **{t.LEVELS[step.level]}**"]
     out += [f"- {text}" for text in step.explain]
-    out.append(f"- Python: {step.python_note}")
+    out += [
+        "",
+        "같은 실수를 하면:",
+        "",
+        "| | 언제 알게 되나 | 누가 막아 주나 | 무슨 일이 생기나 |",
+        "|---|---|---|---|",
+    ]
+    for name, c in (("Rust", step.rust_vs), ("Python", step.python_vs)):
+        out.append(f"| {name} | {c.when} | {c.who or '-'} | {cell(c.text)} |")
+    if step.note:
+        out += ["", f"참고: {step.note}"]
     return "\n".join(out) + "\n"
 
 
@@ -56,7 +70,15 @@ def tracked(step, rust_values):
 
 
 def code(step):
-    out = []
+    out = ["화면에서는 왼쪽에 Rust, 오른쪽에 Python을 두고, 아래 표의 줄을 같은 높이에 맞춥니다. \"차이\" 줄은 ▶ 표시와 노란 글자로 강조합니다.\n"]
+    rust_items = t.items(t.snippet(step.number, "rust"))
+    python_items = t.items(t.snippet(step.number, "python"))
+    rows = ["| Rust 줄 | Python 줄 | |", "|---|---|---|"]
+    for r, p, lit in t.anchors(step):
+        left = f"{rust_items[r][1]}: `{cell(rust_items[r][2].strip())}`" if r is not None else "-"
+        right = f"{python_items[p][1]}: `{cell(python_items[p][2].strip())}`" if p is not None else "-"
+        rows.append(f"| {left} | {right} | {'차이' if lit else '짝'} |")
+    out.append("\n".join(rows) + "\n")
     for lang, name, fence_lang in (("rust", "Rust", "rust"), ("python", "Python", "python")):
         for r in t.snippet(step.number, lang):
             end = r.start + len(r.lines) - 1
