@@ -2,6 +2,7 @@
 name = "claims"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 
 [dependencies]
 # TUI. 기본 기능을 끄고 crossterm 백엔드만 켜서 의존 crate 수를 줄인다.

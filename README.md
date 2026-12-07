@@ -4,7 +4,7 @@
 
 같은 보험 청구 처리기를 Rust와 Python으로 한 벌씩 만들었습니다. Rust의 소유권, 빌림, `match` 같은 규칙이 실제 프로그램에서 어떤 실수를 **실행 전에(컴파일 때)** 막아 주는지, 같은 실수를 Python에서 하면 어떻게 되는지 나란히 봅니다. Python을 조금 알고 Rust를 배우는 중인 스터디원을 위해 만들었습니다. 청구 데이터는 시드(난수 시작값)로 만든 **가짜 데이터**입니다.
 
-- 처음이면: 아래 [3분 시작](#3분-시작)을 따라 앱을 띄우고 `t`(튜토리얼)와 `v`(데이터 보기)를 눌러 보세요.
+- 처음이면: 아래 [3분 시작](#3분-시작)을 따라 앱을 띄우고 `t`(튜토리얼)와 `v`(데이터 보기)를 눌러 보세요. Rust와 Python을 설치하지 않았다면 [Docker로 돌려 보기](#docker로-돌려-보기-설치-없이)가 가장 빠릅니다.
 - 그다음: 혼자 공부하려면 [혼자 공부하기](#혼자-공부하기-긴-길), 스터디에서 발표하려면 [발표하기](#발표하기-짧은-길-2030분)로 가세요.
 
 ## 화면 미리보기
@@ -124,6 +124,7 @@ macOS(Apple 실리콘 Mac)에서만 확인했습니다. Linux와 Windows에서�
 | tmux | 발표 화면에만 | 3.6a | `brew install tmux` (터미널 한 창을 여러 칸으로 나누는 도구) |
 | bacon | 발표 화면에만 | 3.26.0 | `brew install bacon` 또는 `cargo install bacon` (저장할 때마다 컴파일러 검사를 돌리는 도구) |
 | hyperfine | 속도 측정에만 | 2.0.0 | `brew install hyperfine` (명령의 실행 시간을 재는 도구). 없으면 앱이 자체 측정으로 대신합니다. |
+| Docker | 설치 없이 돌려 볼 때만 | 29.8.2 (OrbStack) | 아래 [Docker로 돌려 보기](#docker로-돌려-보기-설치-없이). 이때는 Rust와 Python을 설치하지 않아도 됩니다. |
 
 Python 버전에 대해 확인한 것:
 
@@ -161,6 +162,34 @@ rust/target/release/claims run data/claims.csv
 Python 판도 명령 구조가 같습니다: `python3 -I python/app.py run data/claims.csv`. Python 판에는 속도 측정 화면(`b`)이 없습니다.
 
 `-I`는 Python을 격리 모드로 실행하는 옵션입니다. 현재 폴더의 파일이나 환경 변수가 Python에 섞이지 않게 합니다.
+
+## Docker로 돌려 보기 (설치 없이)
+
+Rust와 Python을 설치하지 않았다면 Docker만으로 돌려 볼 수 있습니다. 저장소 맨 위 폴더에서 실행합니다.
+
+```sh
+# 이미지 만들기: Rust 빌드와 테스트, 가짜 데이터(100만 건) 만들기까지 (처음에는 1~2분)
+docker build -t rust-claims-demo .
+
+# 대시보드 (Rust 판). t 튜토리얼, v 데이터 보기, q 끝내기
+docker run -it --rm rust-claims-demo
+
+# 대시보드 (Python 판)
+docker run -it --rm rust-claims-demo python
+
+# 튜토리얼부터 (Rust 판)
+docker run -it --rm rust-claims-demo tutorial
+
+# 화면 없이 두 구현의 결과와 측정값만 (RESULT 두 줄이 같으면 결과가 같음)
+docker run --rm rust-claims-demo bench
+```
+
+- 화면을 띄울 때는 `-it`가 꼭 필요합니다. 빼면 안내 문장만 나오고 끝납니다.
+- 뒤에 옵션을 붙이면 앱에 그대로 넘어갑니다. 예: `docker run -it --rm rust-claims-demo rust --threads 8`
+- 이미지에는 Rust 실행 파일, Python 3.14.6(표준 라이브러리만), 저장소 파일, 미리 만든 데이터가 들어 있습니다. 크기는 약 195MB(arm64)이고, 그중 데이터가 45MB입니다. 데이터를 이미지를 만들 때 넣어 두어서, `docker run`마다 데이터를 다시 만들지 않습니다(만들면 매번 약 3초).
+- 발표 화면(tmux, bacon, hyperfine)은 이미지에 넣지 않았습니다. bacon은 소스를 고치며 쓰는 도구라 로컬 설치가 맞습니다. 발표하려면 아래 [준비물과 설치](#준비물과-설치)대로 설치하세요.
+- 속도 비교는 로컬 설치에서 하세요. 컨테이너 안에서는 Rust의 스레드 효과가 거의 보이지 않았습니다(이 Mac의 OrbStack에서 처리 시간이 스레드 1개 0.12초, 4개 0.10초, 8개 0.12초. 로컬에서는 8개일 때 0.03초). 원인은 조사하지 않았습니다.
+- 확인한 환경: Apple 실리콘 Mac의 OrbStack(docker 29.8.2)에서 arm64 이미지를 만들어 대시보드, 튜토리얼, 데이터 보기, `bench`를 확인했습니다. amd64 이미지는 같은 Mac에서 `--platform linux/amd64`로 만들어(에뮬레이션) `bench`와 Python 판 화면만 확인했습니다. 실제 amd64 기계와 Linux, Windows의 Docker에서는 확인하지 않았습니다.
 
 ## 혼자 공부하기 (긴 길)
 
@@ -279,6 +308,7 @@ python3 -I tools/check_tryit.py             # 직접 해 보기 출력이 지금
 | `concepts/` | 튜토리얼 원본: `steps.txt`(단계 내용), `sample.csv`(데이터 앞 12줄), `tryit/`(직접 해 보기 Python 파일과 저장한 출력), `track-rust.txt`, `viewer/`(데이터 보기 판정 비교용 샘플과 기대 결과) |
 | `docs/` | 자세한 문서: `reference.md`(명령, 키, 규칙), `presenting.md`(발표), `measure.md`(측정), `dashboard.md`(화면 구조) |
 | `demo/` | 장면 1~4 대본, `run-scene-3.sh`, `start.sh`(발표 화면), `stop.sh`(발표 화면 닫기), `panel-help.sh`(조작 칸 안내), `toggle.py`(장면 줄 토글) |
+| `Dockerfile`, `docker/entrypoint.sh`, `.dockerignore` | Docker 이미지(Rust 빌드 단계 + Python 실행 단계)와 진입점(`rust`, `python`, `tutorial`, `bench` 고르기) |
 | `rust/bacon.toml` | bacon 설정(`check` 작업, 위치 내보내기, `listen`) |
 | `tools/measure.py` | 반복 측정과 결과 일치 확인 |
 | `tools/check_tryit.py` | 튜토리얼 직접 해 보기 출력이 지금 코드에서도 나오는지 확인(`--update`로 다시 저장) |
@@ -299,4 +329,8 @@ python3 -I tools/check_tryit.py             # 직접 해 보기 출력이 지금
 
 - `step-01`~`step-07`: 처음 판 튜토리얼(실행 순서 기준 7장: 데이터 모델, CSV, 상태 전이, match, 스레드, TUI, 측정). 그중 TUI와 측정 장은 [docs/dashboard.md](docs/dashboard.md), [docs/measure.md](docs/measure.md)로 옮겼습니다.
 - `scene-1`~`scene-4`: 장면 코드를 더한 커밋
-- `followup-01`~`followup-06`: 그 뒤 고친 판. `followup-03`에서 튜토리얼이 Rust 개념 14단계로 바뀌었고, `followup-04`에서 Python 대비를 강화했고, `followup-05`에서 "이 앱이 하는 일" 칸과 데이터 보기가 생겼습니다.
+- `followup-01`~`followup-07`: 그 뒤 고친 판. `followup-03`에서 튜토리얼이 Rust 개념 14단계로 바뀌었고, `followup-04`에서 Python 대비를 강화했고, `followup-05`에서 "이 앱이 하는 일" 칸과 데이터 보기가 생겼고, `followup-06`에서 README를 공개용으로 다시 썼고, `followup-07`에서 MIT 라이선스와 Docker가 생겼습니다.
+
+## 라이선스
+
+MIT 라이선스입니다. 전문은 [LICENSE](LICENSE) 파일에 있습니다.

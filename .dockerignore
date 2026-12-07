@@ -1,0 +1,10 @@
+# 이미지에 넣지 않는 것: 빌드 결과, 큰 데이터, git 기록, 캐시
+.git
+target/
+rust/target/
+data/*.csv
+**/__pycache__
+**/*.pyc
+.DS_Store
+rust/.bacon-locations
+rust/.bacon.socket
