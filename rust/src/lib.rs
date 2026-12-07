@@ -1,0 +1,27 @@
+//! 보험 청구 처리기. 장(章)마다 모듈이 하나씩 늘어난다.
+
+pub mod model;
+
+/// 1234567 -> "1,234,567". 화면과 bench 출력에서 같이 쓴다.
+pub fn comma(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn comma_groups_by_three() {
+        assert_eq!(super::comma(0), "0");
+        assert_eq!(super::comma(999), "999");
+        assert_eq!(super::comma(1000), "1,000");
+        assert_eq!(super::comma(1234567), "1,234,567");
+    }
+}

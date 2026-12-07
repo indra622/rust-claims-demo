@@ -1,0 +1,7 @@
+# 빌드 결과와 큰 데이터는 저장소에 넣지 않는다
+target/
+rust/target/
+data/*.csv
+__pycache__/
+*.pyc
+.DS_Store
