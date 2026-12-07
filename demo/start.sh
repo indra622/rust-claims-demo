@@ -24,16 +24,16 @@ BIN=$TARGET/release/claims
 MEASURE_OUT=${MEASURE_OUT:-${TMPDIR:-/tmp}/claims-measure}
 
 for tool in tmux cargo python3; do
-  command -v "$tool" >/dev/null 2>&1 || { echo "$tool이 필요합니다." >&2; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || { echo "${tool}이 필요합니다." >&2; exit 1; }
 done
 if tmux has-session -t "$SESSION" 2>/dev/null; then
-  echo "tmux 세션 $SESSION이 이미 있습니다. 붙으려면: tmux attach -t $SESSION" >&2
+  echo "tmux 세션 ${SESSION}이 이미 있습니다. 붙으려면: tmux attach -t $SESSION" >&2
   echo "새로 띄우려면 먼저 닫으세요: tmux kill-session -t $SESSION" >&2
   exit 1
 fi
 
 if [ ! -f "$CSV" ]; then
-  echo "$CSV이 없어 만듭니다 (시드 42, 100만 건)."
+  echo "${CSV}이 없어 만듭니다 (시드 42, 100만 건)."
   python3 -I data/gen.py --out "$CSV"
 fi
 
