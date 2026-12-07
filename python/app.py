@@ -13,11 +13,14 @@ from claims import comma  # noqa: E402
 from claims.parallel import run_parallel  # noqa: E402
 from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
 
-USAGE = "사용법: python3 -I python/app.py bench <csv> [--threads N]"
+USAGE = """사용법: python3 -I python/app.py <run|bench|tutorial> <csv> [--threads N] [--guide]
+  run       대시보드 (--guide를 붙이면 tutorial과 같음)
+  bench     화면 없이 결과와 측정값만 출력
+  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌"""
 
 
 def parse_args(raw):
-    positional, threads, i = [], 4, 0
+    positional, threads, guide, i = [], 4, False, 0
     while i < len(raw):
         if raw[i] == "--threads":
             if i + 1 >= len(raw):
@@ -27,12 +30,15 @@ def parse_args(raw):
                 raise ValueError(f"--threads 값이 1 이상 정수가 아님: {value}")
             threads = int(value)
             i += 2
+        elif raw[i] == "--guide":
+            guide = True
+            i += 1
         else:
             positional.append(raw[i])
             i += 1
     if len(positional) != 2:
         raise ValueError(USAGE)
-    return {"command": positional[0], "path": positional[1], "threads": threads}
+    return {"command": positional[0], "path": positional[1], "threads": threads, "guide": guide}
 
 
 def bench(args):
@@ -74,6 +80,11 @@ def main(raw):
         return 2
     if args["command"] == "bench":
         return bench(args)
+    if args["command"] in ("run", "tutorial"):
+        from claims import tui  # curses는 화면 모드에서만 불러온다
+
+        mode = "tutorial" if args["command"] == "tutorial" or args["guide"] else "run"
+        return tui.run(mode, args["path"], args["threads"])
     print(USAGE, file=sys.stderr)
     return 2
 

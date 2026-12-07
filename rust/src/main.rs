@@ -2,22 +2,27 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use claims::comma;
-use claims::parallel::run_parallel;
+use claims::parallel::{run_parallel, Progress};
 use claims::parse::{data_lines, ParseError};
 use claims::process::Tally;
 
-const USAGE: &str = "사용법: claims bench <csv> [--threads N]";
+const USAGE: &str = "사용법: claims <run|bench|tutorial> <csv> [--threads N] [--guide]
+  run       대시보드 (--guide를 붙이면 tutorial과 같음)
+  bench     화면 없이 결과와 측정값만 출력
+  tutorial  기능 하나씩 실행하며 안내 패널을 보여 줌";
 
 /// 명령줄에서 읽은 설정.
 struct Args {
     command: String,
     path: String,
     threads: usize,
+    guide: bool,
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, String> {
     let mut positional = Vec::new();
     let mut threads = 4;
+    let mut guide = false;
     let mut i = 0;
     while i < raw.len() {
         if raw[i] == "--threads" {
@@ -28,13 +33,16 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                 .filter(|n| *n >= 1)
                 .ok_or(format!("--threads 값이 1 이상 정수가 아님: {}", value))?;
             i += 2;
+        } else if raw[i] == "--guide" {
+            guide = true;
+            i += 1;
         } else {
             positional.push(raw[i].clone());
             i += 1;
         }
     }
     match positional.as_slice() {
-        [command, path] => Ok(Args { command: command.clone(), path: path.clone(), threads }),
+        [command, path] => Ok(Args { command: command.clone(), path: path.clone(), threads, guide }),
         _ => Err(String::from(USAGE)),
     }
 }
@@ -50,9 +58,22 @@ fn main() -> ExitCode {
     };
     match args.command.as_str() {
         "bench" => bench(&args),
+        "run" if args.guide => tui_result(claims::tui::run_tutorial(&args.path, args.threads)),
+        "run" => tui_result(claims::tui::run_dashboard(&args.path, args.threads)),
+        "tutorial" => tui_result(claims::tui::run_tutorial(&args.path, args.threads)),
         _ => {
             eprintln!("{}", USAGE);
             ExitCode::from(2)
+        }
+    }
+}
+
+fn tui_result(r: std::io::Result<()>) -> ExitCode {
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("터미널 오류: {}", e);
+            ExitCode::FAILURE
         }
     }
 }
@@ -67,7 +88,7 @@ fn bench(args: &Args) -> ExitCode {
         }
     };
     let lines = data_lines(&text);
-    let result = run_parallel(&lines, args.threads);
+    let result = run_parallel(&lines, args.threads, &Progress::new(args.threads));
     let elapsed = start.elapsed().as_secs_f64();
 
     print_tally(&result.tally);
