@@ -69,8 +69,23 @@ def bench(args):
         print(f"데모 켜짐: {demo.NAMES[name]}")
     print_tally(result.tally)
     print(f"스레드별 줄 수: {' / '.join(comma(n) for n in result.per_thread)}")
+    for name in ("race", "race-plain"):
+        if demo.enabled(name):
+            race_report(name, lines, args["threads"], result.tally.paid_total)
     print_timing("python", args["threads"], result.tally.lines, read_s, process_s, total_s, max_rss_bytes())
     return 0
+
+
+def race_report(name, lines, threads, correct):
+    """[장면 4] 잠금 없는 공유 총액과 정답(스레드별 집계표의 합)을 비교한다."""
+    from claims.race import racy_paid_total
+
+    total, audit_lines = racy_paid_total(lines, threads, with_audit=(name == "race"))
+    diff = correct - total
+    verdict = "같음" if diff == 0 else f"{comma(diff)}원 사라짐"
+    print(f"[장면 4] 공유 총액(잠금 없음): {comma(total)}원 / 정답 {comma(correct)}원 -> {verdict}")
+    if name == "race":
+        print(f"[장면 4] 감사 로그 줄 수: {comma(audit_lines)} (지급 건수와 같아야 함)")
 
 
 def print_timing(name, threads, lines, read_s, process_s, total_s, rss):

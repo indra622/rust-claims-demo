@@ -6,6 +6,8 @@ pub mod model;
 pub mod parallel;
 pub mod parse;
 pub mod process;
+#[cfg(feature = "demo-race")]
+pub mod race_demo; // [장면 4] 켜면 컴파일 오류가 나야 정상
 pub mod tui;
 
 /// 1234567 -> "1,234,567". 화면과 bench 출력에서 같이 쓴다.
