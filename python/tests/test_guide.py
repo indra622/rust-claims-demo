@@ -41,6 +41,16 @@ class GuideFitTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertLessEqual(rows_needed(texts), ROWS)
 
+    def test_intro_same_in_both_and_fits(self):
+        """"이 앱이 하는 일" 칸: 두 판 문구가 같고, 95칸에서 11줄 안(최근 오류 칸을 줄이지 않는 한도)."""
+        with open(os.path.join(ROOT, "rust", "src", "guide.rs"), encoding="utf-8") as f:
+            src = f.read()
+        body = re.search(r"pub const INTRO: \[\(&str, &str\); 4\] = \[(.*?)\n\];", src, re.S).group(1)
+        rust = re.findall(r'\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)', body)
+        self.assertEqual([tuple(x) for x in rust], [tuple(x) for x in guide.INTRO])
+        rows = sum(len(word_wrap(text, INSIDE - 10)) for _, text in guide.INTRO)
+        self.assertLessEqual(rows, 11)
+
 
 if __name__ == "__main__":
     unittest.main()

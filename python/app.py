@@ -15,7 +15,7 @@ from claims.parallel import run_parallel  # noqa: E402
 from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
 
 USAGE = """사용법: python3 -I python/app.py <run|bench|tutorial> <csv> [--threads N] [--guide] [--demo 이름]
-  run       대시보드 (--guide를 붙이면 tutorial과 같음)
+  run       대시보드 (--guide를 붙이면 tutorial과 같음). v: 데이터 보기
   bench     화면 없이 결과와 측정값만 출력
   tutorial  Rust 개념 튜토리얼(14단계)부터 엶. 끝나면 대시보드로 감
   --demo    라이브 데모 장면 켜기 (demo/ 대본 참고)"""

@@ -12,7 +12,8 @@ cat <<TEXT
 
   Python 쪽:  python3 -I python/app.py bench ${CSV} --demo double-pay
   튜토리얼:  왼쪽 앱에서 t. ←/→ 넘기기, 숫자 키로 바로 가기, x 직접 해 보기
+  데이터 보기: 왼쪽 앱에서 v. g 9804 Enter(깨진 줄), f 걸러 보기, c CLM00000009, Esc 돌아가기
   속도 측정:  왼쪽 앱에서 b (hyperfine: 실행 시간 재는 도구). Tab: 화면 바꾸기
-  Python 판:  python3 -I python/app.py run ${CSV}  (여기서도 t로 튜토리얼)
+  Python 판:  python3 -I python/app.py run ${CSV}  (여기서도 t 튜토리얼, v 데이터 보기)
   hyperfine 직접: hyperfine --warmup 1 --runs 5 'python3 -I python/app.py bench ${CSV} --threads 8'
 TEXT

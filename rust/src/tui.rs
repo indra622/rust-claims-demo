@@ -21,11 +21,12 @@ use ratatui::{DefaultTerminal, Frame};
 use crate::bacon::{is_running, read_status, CompilerStatus};
 use crate::bench_runner::{self, MeasureState, Method};
 use crate::comma;
-use crate::guide::{Guide, DASH_DONE, DASH_READING, DASH_RUNNING, MEASURE, MEASURE_FALLBACK};
+use crate::guide::{Guide, DASH_DONE, DASH_READING, DASH_RUNNING, INTRO, MEASURE, MEASURE_FALLBACK};
 use crate::parallel::{run_parallel, ParallelResult, Progress};
 use crate::parse::data_lines;
 use crate::tutorial::{steps, tryit};
 use crate::tutorial_view;
+use crate::viewer::Viewer;
 
 /// 일하는 스레드가 돌려주는 값: 결과와 처리에 걸린 초.
 type JobOutput = Result<(ParallelResult, f64), String>;
@@ -87,11 +88,12 @@ pub struct TuiOptions {
     pub python_app: PathBuf,
 }
 
-/// 지금 보고 있는 화면. Tab으로 바꾼다.
+/// 지금 보고 있는 화면. Tab으로 대시보드와 측정을 바꾸고, v로 데이터 보기에 들어간다.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
     Dashboard,
     Measure,
+    Data,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -120,6 +122,8 @@ struct App {
     job: Option<Job>,
     /// 대시보드에서 t로 튜토리얼에 들어갈 때 맡겨 둔 대시보드 작업. 돌아오면 되찾는다.
     saved_job: Option<Job>,
+    /// 데이터 보기(v). 한 번 열면 남겨 두어 전체 판정 결과를 다시 쓴다.
+    viewer: Option<Viewer>,
     quit: bool,
 }
 
@@ -185,6 +189,7 @@ impl App {
             digit: None,
             job: None,
             saved_job: None,
+            viewer: None,
             quit: false,
         }
     }
@@ -199,13 +204,25 @@ impl App {
             self.on_tutorial_key(code);
             return;
         }
+        if self.view == View::Data {
+            if self.viewer.as_mut().is_some_and(|v| v.on_key(code)) {
+                self.view = View::Dashboard; // v나 Esc: 대시보드로
+            }
+            return;
+        }
         match code {
             KeyCode::Esc => self.quit = true, // 대시보드에서 Esc는 끝내기
             KeyCode::Char('t') => self.enter_tutorial(),
+            KeyCode::Char('v') => {
+                if self.viewer.is_none() {
+                    self.viewer = Some(Viewer::open(&self.path));
+                }
+                self.view = View::Data;
+            }
             KeyCode::Tab => {
                 self.view = match self.view {
                     View::Dashboard => View::Measure,
-                    View::Measure => View::Dashboard,
+                    _ => View::Dashboard,
                 };
             }
             KeyCode::Char('b') => {
@@ -325,6 +342,16 @@ impl App {
             self.draw_help(frame, help);
             return;
         }
+        if self.view == View::Data {
+            let [title, body, help] =
+                Layout::vertical([Constraint::Length(1), Constraint::Min(10), Constraint::Length(1)]).areas(frame.area());
+            self.draw_title(frame, title);
+            if let Some(v) = &self.viewer {
+                v.draw(frame, body);
+            }
+            self.draw_help(frame, help);
+            return;
+        }
         let [title, gauge, body, compiler, guide, help] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(3),
@@ -338,6 +365,15 @@ impl App {
         self.draw_title(frame, title);
         match self.view {
             View::Dashboard => {
+                // 세로 40줄 이상이면 맨 위에 "이 앱이 하는 일" 칸. 최근 오류 칸(5줄 + 테두리)은 남긴다.
+                let intro_h = if frame.area().height >= 40 { intro_rows(body.width).len() as u16 + 2 } else { 0 };
+                let intro_h = intro_h.min(body.height.saturating_sub(8 + 7));
+                let intro_h = if intro_h > 2 { intro_h } else { 0 };
+                let [intro, body] = Layout::vertical([Constraint::Length(intro_h), Constraint::Min(0)]).areas(body);
+                if intro_h > 0 {
+                    let block = Block::bordered().title(" 이 앱이 하는 일 ").border_style(Style::new().fg(Color::Cyan));
+                    frame.render_widget(Paragraph::new(intro_rows(body.width)).block(block), intro);
+                }
                 let [middle, work] = Layout::vertical([Constraint::Length(8), Constraint::Min(4)]).areas(body);
                 let [counts, threads] =
                     Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(middle);
@@ -350,6 +386,7 @@ impl App {
                 self.draw_measure_gauge(frame, gauge);
                 self.draw_measure(frame, body);
             }
+            View::Data => {} // 위에서 따로 그림
         }
         self.draw_compiler(frame, compiler);
         self.draw_guide(frame, guide);
@@ -554,6 +591,7 @@ impl App {
         // 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
         let view = match (self.view, self.mode) {
             (View::Measure, _) => String::from("속도 측정"),
+            (View::Data, _) => String::from("데이터 보기"),
             (View::Dashboard, Mode::Run) => String::from("대시보드"),
             (View::Dashboard, Mode::Tutorial) => match steps().get(self.step.wrapping_sub(1)) {
                 Some(s) => format!("튜토리얼 {}/{} {}", self.step, steps().len(), s.title),
@@ -685,6 +723,19 @@ impl App {
     fn menu_items(&self) -> Vec<(&'static str, &'static str, &'static str)> {
         let job_done = self.job.as_ref().is_none_or(|j| j.is_done());
         let mut items = Vec::new();
+        if self.view == View::Data {
+            if self.viewer.as_ref().is_some_and(|v| v.typing()) {
+                return vec![("숫자", "줄 번호", "번호"), ("Enter", "가기", "가기"), ("Esc", "그만", "그만")];
+            }
+            return vec![
+                ("↑/↓ PgUp/PgDn", "이동", "이동"),
+                ("g", "줄 번호로", "줄"),
+                ("f", "걸러 보기", "거르기"),
+                ("c", "튜토리얼 청구", "청구"),
+                ("Esc", "대시보드", "뒤로"),
+                ("q", "끝내기", "끝"),
+            ];
+        }
         match (self.view, self.mode) {
             (View::Measure, _) => {
                 if !self.measuring() {
@@ -696,9 +747,10 @@ impl App {
                 if job_done {
                     items.push(("r", "다시 실행", "다시"));
                 }
-                items.push(("b", "속도 측정", "측정"));
-                items.push(("Tab", "화면 전환", "전환"));
+                items.push(("v", "데이터 보기", "데이터"));
+                items.push(("b", "속도 측정", "측정")); // Tab도 측정 화면으로 가지만, 95칸에 맞추려고 메뉴에서는 뺐다
             }
+            (View::Data, _) => {}
             (View::Dashboard, Mode::Tutorial) => {
                 if self.has_try() {
                     if self.show_try {
@@ -727,8 +779,8 @@ impl App {
     /// 아래쪽 키 안내 줄(메뉴). 폭이 모자라면 짧은 설명으로 바꾼다.
     fn draw_help(&self, frame: &mut Frame, area: Rect) {
         let items = self.menu_items();
-        let busy = if self.mode == Mode::Tutorial {
-            None // 튜토리얼에서는 대시보드 작업이 뒤에서 돌아도 표시하지 않는다
+        let busy = if self.mode == Mode::Tutorial || self.view == View::Data {
+            None // 튜토리얼과 데이터 보기에서는 대시보드 작업이 뒤에서 돌아도 표시하지 않는다
         } else if self.measuring() {
             Some("측정 중... ")
         } else if !self.job.as_ref().is_none_or(|j| j.is_done()) {
@@ -756,6 +808,22 @@ impl App {
     }
 }
 
+/// "이 앱이 하는 일" 칸의 줄들. 꼬리표(10칸) 뒤에 띄어쓰기 단위로 접는다.
+fn intro_rows(width: u16) -> Vec<Line<'static>> {
+    let cols = (width as usize).saturating_sub(2 + 10).max(20);
+    let mut lines = Vec::new();
+    for (label, text) in INTRO {
+        for (i, part) in tutorial_view::word_wrap(text, cols).into_iter().enumerate() {
+            let head = if i == 0 { format!("{:<w$}", label, w = 10 - (tutorial_view::width(label) - label.chars().count())) } else { " ".repeat(10) };
+            lines.push(Line::from(vec![
+                Span::styled(head, Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
+                Span::raw(part),
+            ]));
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -776,7 +844,7 @@ mod tests {
             .iter()
             .map(|(k, long, brief)| Span::raw(format!(" | {} {}", k, if short { brief } else { long })).width())
             .sum::<usize>()
-            + if a.mode == Mode::Run { 12 } else { 1 } // 앞 공백과 "처리 중... " (튜토리얼에서는 안 보임)
+            + if a.mode == Mode::Run && a.view != View::Data { 12 } else { 1 } // 앞 공백과 "처리 중... " (튜토리얼, 데이터 보기에서는 안 보임)
     }
 
     #[test]
@@ -905,7 +973,7 @@ mod tests {
     fn menu_fits_in_95_columns() {
         // 발표 화면 왼쪽 칸이 95칸이다. 긴 설명이 넘치면 짧은 설명을 쓰는데, 둘 중 하나는 들어가야 한다.
         for mode in [Mode::Run, Mode::Tutorial] {
-            for view in [View::Dashboard, View::Measure] {
+            for view in [View::Dashboard, View::Measure, View::Data] {
                 for step in [0, 1, 14] {
                     let mut a = app(mode);
                     a.view = view;
@@ -919,5 +987,26 @@ mod tests {
         assert!(menu_width(&a, false) <= 95, "튜토리얼 메뉴는 긴 설명으로 들어가야 함");
         let a = app(Mode::Run);
         assert!(menu_width(&a, false) <= 95, "대시보드 메뉴는 긴 설명으로 들어가야 함");
+        let mut a = app(Mode::Run);
+        a.on_key(KeyCode::Char('v'), false);
+        assert!(menu_width(&a, false) <= 95, "데이터 보기 메뉴는 긴 설명으로 들어가야 함");
+    }
+
+    #[test]
+    fn v_opens_data_view_and_esc_or_v_returns() {
+        let mut a = app(Mode::Run);
+        a.on_key(KeyCode::Char('v'), false);
+        assert!(a.view == View::Data && a.viewer.is_some());
+        a.on_key(KeyCode::Char('g'), false);
+        a.on_key(KeyCode::Esc, false); // 줄 번호 입력 중 Esc: 입력만 그만
+        assert!(a.view == View::Data && !a.quit);
+        a.on_key(KeyCode::Esc, false);
+        assert!(a.view == View::Dashboard && !a.quit);
+        a.on_key(KeyCode::Char('v'), false);
+        a.on_key(KeyCode::Char('v'), false);
+        assert!(a.view == View::Dashboard);
+        a.on_key(KeyCode::Char('v'), false);
+        a.on_key(KeyCode::Char('q'), false);
+        assert!(a.quit);
     }
 }

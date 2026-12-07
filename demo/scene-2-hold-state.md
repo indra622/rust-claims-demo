@@ -58,10 +58,10 @@ if demo.enabled("hold") and claim.docs is Docs.PENDING:
              --> src/process.rs:73:11
   앱:     에러 2개, 경고 0개 (3초 전 검사)
           error E0004 src/process.rs:73:11 non-exhaustive patterns: `Verdict::Hold(_)` not covered
-          error E0004 src/tutorial.rs:242:11 non-exhaustive patterns: `&Verdict::Hold(_)` not covered
+          error E0004 src/tutorial.rs:245:11 non-exhaustive patterns: `&Verdict::Hold(_)` not covered
   ```
 
-  두 번째 위치가 본문(`scene-2` 태그)의 `tui.rs:222`가 아니라 `tutorial.rs:242`인 것은 후속 03에서 튜토리얼이 Rust 개념 화면으로 바뀌었기 때문입니다. 지금은 튜토리얼 3단계 화면이 "어느 갈래인가"를 보여 주려고 `Verdict`를 `match`합니다(`arm_name`). 에러의 뜻은 같습니다. 튜토리얼 3단계(match)에서 `x`를 누르면 같은 실수의 최신 출력(첫 번째 에러)이 나옵니다.
+  두 번째 위치가 본문(`scene-2` 태그)의 `tui.rs:222`가 아니라 `tutorial.rs:245`인 것은 후속 03에서 튜토리얼이 Rust 개념 화면으로 바뀌었기 때문입니다. 지금은 튜토리얼 3단계 화면이 "어느 갈래인가"를 보여 주려고 `Verdict`를 `match`합니다(`arm_name`). 에러의 뜻은 같습니다. 튜토리얼 3단계(match)에서 `x`를 누르면 같은 실수의 최신 출력(첫 번째 에러)이 나옵니다.
 - 끄기: `python3 -I demo/toggle.py 2 off`
 
 `toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 README의 bacon 절). 편집기로 직접 고쳤는데 bacon 칸이 그대로라면 오른쪽 아래 칸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.

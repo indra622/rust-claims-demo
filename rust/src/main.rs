@@ -10,7 +10,7 @@ use claims::process::Tally;
 
 const USAGE: &str = "사용법: claims <run|bench|tutorial> <csv> [--threads N] [--guide]
                      [--measure-out 폴더] [--bacon-file 파일] [--python-app 파일]
-  run       대시보드 (--guide를 붙이면 tutorial과 같음). b: hyperfine 속도 측정, Tab: 화면 바꾸기
+  run       대시보드 (--guide를 붙이면 tutorial과 같음). v: 데이터 보기, b: hyperfine 속도 측정, Tab: 화면 바꾸기
   bench     화면 없이 결과와 측정값만 출력
   tutorial  Rust 개념 튜토리얼(14단계)부터 엶. 끝나면 대시보드로 감
   --measure-out  hyperfine 결과(JSON) 폴더. 기본: 임시 폴더 아래 claims-measure

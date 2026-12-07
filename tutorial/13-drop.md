@@ -67,7 +67,7 @@ Rust `rust/src/parallel.rs:76-77`
 let mut list = self.recent.lock().expect("잠금이 오염됨");
 ```
 
-Rust `rust/src/tui.rs:138-144`
+Rust `rust/src/tui.rs:142-148`
 
 ```rust
 /// 터미널을 되돌리는 보초. 사라질 때(함수 끝, `?`로 나갈 때) drop이 불린다.

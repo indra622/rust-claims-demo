@@ -14,6 +14,7 @@ pub mod race_demo; // [장면 4] 켜면 컴파일 오류가 나야 정상
 pub mod tui;
 pub mod tutorial;
 pub mod tutorial_view;
+pub mod viewer;
 
 /// 1234567 -> "1,234,567". 화면과 bench 출력에서 같이 쓴다.
 pub fn comma(n: u64) -> String {

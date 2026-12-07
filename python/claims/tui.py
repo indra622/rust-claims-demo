@@ -15,7 +15,8 @@ import unicodedata
 
 from . import comma
 from . import tutorial_view as tv
-from .guide import DASH_DONE, DASH_READING, DASH_RUNNING
+from . import viewer as vw
+from .guide import DASH_DONE, DASH_READING, DASH_RUNNING, INTRO
 from .parallel import Progress, run_parallel
 from .parse import data_lines, read_text
 
@@ -98,6 +99,8 @@ class App:
         self.digit = None  # (방금 누른 숫자, 시각). 1초 안에 숫자를 더 누르면 10~14단계로
         self.job = None
         self.saved_job = None  # 대시보드에서 t로 튜토리얼에 들어갈 때 맡겨 둔 대시보드 작업
+        self.data_view = False  # v로 데이터 보기를 보고 있는지
+        self.viewer = None  # 한 번 열면 남겨 두어 전체 판정 결과를 다시 쓴다
         self.quit = False
 
     # ---- 키 입력 ---------------------------------------------------------
@@ -109,10 +112,18 @@ class App:
         if self.mode == "tutorial":
             self.on_tutorial_key(ch)
             return
+        if self.data_view:
+            if self.viewer.on_key(ch, curses_keys()):
+                self.data_view = False  # v나 Esc: 대시보드로
+            return
         if ch == 27:  # 대시보드에서 Esc는 끝내기
             self.quit = True
         elif ch == ord("t"):
             self.enter_tutorial()
+        elif ch == ord("v"):
+            if self.viewer is None:
+                self.viewer = vw.Viewer(self.path)
+            self.data_view = True
         elif ch == ord("r") and (self.job is None or self.job.is_done()):
             self.job = Job(self.path, self.threads)
 
@@ -188,13 +199,30 @@ class App:
             self.draw_help(scr, rows - 1, cols)
             scr.refresh()
             return
+        if self.data_view:
+            self.draw_title(scr, 0, cols)
+            self.draw_data(scr, 1, rows - 2, cols)
+            self.draw_help(scr, rows - 1, cols)
+            scr.refresh()
+            return
         guide_h, middle_h, gauge_h = 7, 8, 3
-        work_h = max(4, rows - 1 - gauge_h - middle_h - guide_h - 1)
+        # 세로 40줄 이상이면 "이 앱이 하는 일" 칸. 최근 오류 칸(5줄 + 테두리)은 남긴다.
+        intro = intro_rows(cols) if rows >= 40 else []
+        intro_h = min(len(intro) + 2, rows - 1 - gauge_h - middle_h - guide_h - 1 - 7) if intro else 0
+        intro_h = intro_h if intro_h > 2 else 0
+        work_h = max(4, rows - 1 - gauge_h - middle_h - guide_h - 1 - intro_h)
         y = 0
         self.draw_title(scr, y, cols)
         y += 1
         self.draw_gauge(scr, y, cols)
         y += gauge_h
+        if intro_h:
+            cyan = curses.color_pair(CYAN)
+            self.box(scr, y, 0, intro_h, cols, "이 앱이 하는 일", cyan)
+            for i, (label, text) in enumerate(intro[: intro_h - 2]):
+                self.put(scr, y + 1 + i, 1, label, cyan | curses.A_BOLD)
+                self.put(scr, y + 1 + i, 11, text, 0, cols - 12)
+            y += intro_h
         left_w = cols * 42 // 100
         self.draw_counts(scr, y, 0, middle_h, left_w)
         self.draw_threads(scr, y, left_w, middle_h, cols - left_w)
@@ -245,13 +273,16 @@ class App:
             "green": curses.color_pair(GREEN),
             "yellow": curses.color_pair(YELLOW),
             "red": curses.color_pair(RED) | curses.A_BOLD,
+            "magenta": curses.color_pair(MAGENTA),
             "blue": curses.color_pair(BLUE) | curses.A_BOLD,
             "gray": curses.color_pair(GRAY) | curses.A_DIM,
         }
 
     def draw_title(self, scr, y, cols):
         # 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
-        if self.mode == "tutorial":
+        if self.data_view:
+            view = "데이터 보기"
+        elif self.mode == "tutorial":
             if 1 <= self.step <= len(tv.STEPS):
                 view = f"튜토리얼 {self.step}/{len(tv.STEPS)} {tv.STEPS[self.step - 1].title}"
             else:
@@ -350,13 +381,55 @@ class App:
                 self.put(scr, yy, 9, part, 0, cols - 10)
                 yy += 1
 
+    def draw_data(self, scr, y, h, cols):
+        """데이터 보기: 위 칸(걸러 보기, 판정 수), 표, 고른 줄. 내용은 viewer.py가 만든다."""
+        v = self.viewer
+        colors = self.colors()
+        head_h, detail_h = 6, 5
+        table_h = max(4, h - head_h - detail_h)
+        self.box(scr, y, 0, head_h, cols, v.title())
+        for i, row in enumerate(v.head_rows()[: head_h - 2]):
+            x = 1
+            for text, color in row:
+                self.put(scr, y + 1 + i, x, text, colors[color], cols - 1 - x)
+                x += width(text)
+        ty = y + head_h
+        self.box(scr, ty, 0, table_h, cols, "줄마다 판정 (parse_line + process_claim 결과)")
+        for i, (text, color, chosen) in enumerate(v.table_rows(table_h - 3, cols - 2)):
+            attr = colors[color] | (curses.A_REVERSE if chosen else 0)
+            if i == 0:
+                attr = colors["gray"] | curses.A_BOLD
+            self.put(scr, ty + 1 + i, 1, text, attr, cols - 2)
+        dy = ty + table_h
+        self.box(scr, dy, 0, detail_h, cols, "고른 줄")
+        yy = dy + 1
+        for row in v.detail_rows():
+            text = "".join(t for t, _ in row)
+            for k, part in enumerate(wrap(text, cols - 2)):
+                if yy >= dy + detail_h - 1:
+                    break
+                if k == 0 and len(row) > 1:  # 판정 줄: 판정 이름만 색을 입힌다
+                    x = 1
+                    for t, color in row:
+                        self.put(scr, yy, x, t, colors[color] | (curses.A_BOLD if color else 0), cols - 1 - x)
+                        x += width(t)
+                else:
+                    self.put(scr, yy, 1, part, 0, cols - 2)
+                yy += 1
+
     def menu_items(self):
         """지금 화면에서 쓸 수 있는 키 목록: (키, 긴 설명, 짧은 설명). Python 판에는 속도 측정 화면이 없다."""
         job_done = self.job is None or self.job.is_done()
         items = []
+        if self.data_view:
+            if self.viewer.goto is not None:
+                return [("숫자", "줄 번호", "번호"), ("Enter", "가기", "가기"), ("Esc", "그만", "그만")]
+            return [("↑/↓ PgUp/PgDn", "이동", "이동"), ("g", "줄 번호로", "줄"), ("f", "걸러 보기", "거르기"),
+                    ("c", "튜토리얼 청구", "청구"), ("Esc", "대시보드", "뒤로"), ("q", "끝내기", "끝")]
         if self.mode == "run":
             if job_done:
                 items.append(("r", "다시 실행", "다시"))
+            items.append(("v", "데이터 보기", "데이터"))
             items.append(("t", "튜토리얼", "튜토리얼"))
             items.append(("q/Esc", "끝내기", "끝"))
         else:
@@ -370,7 +443,7 @@ class App:
 
     def menu_text(self, cols):
         """키 안내 줄을 (글자, 색 이름) 조각 목록으로. 폭이 모자라면 짧은 설명을 쓴다."""
-        busy = self.mode == "run" and not (self.job is None or self.job.is_done())
+        busy = self.mode == "run" and not self.data_view and not (self.job is None or self.job.is_done())
         for short in (False, True):
             parts = [(" ", "gray")]
             if busy:
@@ -394,6 +467,24 @@ class App:
         for text, color in self.menu_text(cols):
             self.put(scr, y, x, text, colors[color])
             x += width(text)
+
+
+def curses_keys():
+    """데이터 보기가 쓰는 curses 키 번호. viewer.py는 curses를 몰라도 되게 여기서 넘긴다."""
+    return {
+        "up": curses.KEY_UP, "down": curses.KEY_DOWN, "ppage": curses.KEY_PPAGE, "npage": curses.KEY_NPAGE,
+        "home": curses.KEY_HOME, "end": curses.KEY_END,
+        "backspace": (curses.KEY_BACKSPACE, 127, 8), "enter": (10, 13, curses.KEY_ENTER),
+    }
+
+
+def intro_rows(cols):
+    """"이 앱이 하는 일" 칸의 줄들: (꼬리표, 내용) 목록. 꼬리표(10칸) 뒤에 띄어쓰기 단위로 접는다."""
+    rows = []
+    for label, text in INTRO:
+        for i, part in enumerate(tv.word_wrap(text, max(20, cols - 2 - 10))):
+            rows.append((label if i == 0 else "", part))
+    return rows
 
 
 def _main(scr, app):

@@ -56,10 +56,10 @@ del text 뒤에도 lines[8]을 그대로 씀 (Python은 가리키는 이름이 �
 
 | Rust 줄 | Python 줄 | |
 |---|---|---|
-| 49: `let text = std::fs::read_to_string(&path).map_err(\|e\| format!("{}: {}", path, e))?;` | 72: `text = read_text(path)` | 짝 |
-| 50: `let lines = data_lines(&text); // lines는 text를 빌린다: text보다 오래 쓸 수 없다` | 73: `lines = data_lines(text)  # 새 문자열 목록. text를 지워도 lines는 그대로 쓸 수 있다` | 차이 |
-| 51: `let t0 = Instant::now();` | 74: `t0 = time.perf_counter()` | 짝 |
-| 52: `let result = run_parallel(&lines, threads, &shared);` | 75: `result = run_parallel(lines, threads, self.progress)` | 짝 |
+| 50: `let text = std::fs::read_to_string(&path).map_err(\|e\| format!("{}: {}", path, e))?;` | 73: `text = read_text(path)` | 짝 |
+| 51: `let lines = data_lines(&text); // lines는 text를 빌린다: text보다 오래 쓸 수 없다` | 74: `lines = data_lines(text)  # 새 문자열 목록. text를 지워도 lines는 그대로 쓸 수 있다` | 차이 |
+| 52: `let t0 = Instant::now();` | 75: `t0 = time.perf_counter()` | 짝 |
+| 53: `let result = run_parallel(&lines, threads, &shared);` | 76: `result = run_parallel(lines, threads, self.progress)` | 짝 |
 
 Rust `rust/src/parse.rs:130-133`
 
@@ -70,7 +70,7 @@ Rust `rust/src/parse.rs:130-133`
 pub fn data_lines(text: &str) -> Vec<&str> {
 ```
 
-Rust `rust/src/tui.rs:49-53`
+Rust `rust/src/tui.rs:50-54`
 
 ```rust
 let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path, e))?;
@@ -80,7 +80,7 @@ let result = run_parallel(&lines, threads, &shared);
 Ok((result, t0.elapsed().as_secs_f64()))
 ```
 
-Python `python/claims/tui.py:71-76`
+Python `python/claims/tui.py:72-77`
 
 ```python
 try:
@@ -102,21 +102,21 @@ Python에는 이런 장치가 없고, 이 실수 자체가 생기지 않습니�
 Rust (`cargo check` 실제 출력, `concepts/tryit/08-rust.txt`):
 
 ```text
-바꾼 곳: rust/src/tui.rs:50
+바꾼 곳: rust/src/tui.rs:51
 - let lines = data_lines(&text); // lines는 text를 빌린다: text보다 오래 쓸 수 없다
 + let lines = data_lines(&text); drop(text); // 다 읽었으니 text를 버리기
 $ cargo check (에러 1개)
 error[E0505]: cannot move out of `text` because it is borrowed
-  --> src/tui.rs:50:49
+  --> src/tui.rs:51:49
    |
-49 |             let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path, e))?;
+50 |             let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path, e))?;
    |                 ---- binding `text` declared here
-50 |             let lines = data_lines(&text); drop(text); // 다 읽었으니 text를 버리기
+51 |             let lines = data_lines(&text); drop(text); // 다 읽었으니 text를 버리기
    |                                    -----        ^^^^ move out of `text` occurs here
    |                                    |
    |                                    borrow of `text` occurs here
-51 |             let t0 = Instant::now();
-52 |             let result = run_parallel(&lines, threads, &shared);
+52 |             let t0 = Instant::now();
+53 |             let result = run_parallel(&lines, threads, &shared);
    |                                       ------ borrow later used here
 ```
 
