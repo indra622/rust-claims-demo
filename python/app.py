@@ -9,13 +9,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from claims import comma  # noqa: E402
-from claims.parse import KIND_NAMES, KINDS, ParseError, data_lines, parse_line, read_text  # noqa: E402
+from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
+from claims.process import Tally, process_lines  # noqa: E402
 
 USAGE = "사용법: python3 -I python/app.py bench <csv>"
 
 
 def bench(path):
-    """02장: 파일을 읽고 줄마다 parse_line을 불러 성공과 오류를 센다."""
     try:
         text = read_text(path)
     except OSError as e:
@@ -23,22 +23,20 @@ def bench(path):
         return 1
     lines = data_lines(text)
 
-    ok = 0
-    errors = [0] * KINDS
-    for i, line in enumerate(lines):
-        try:
-            parse_line(line)
-            ok += 1
-        except ParseError as e:  # 이 try를 빼먹어도 실행은 된다. 첫 깨진 줄에서 멈출 뿐이다.
-            if sum(errors) < 3:
-                print(f"  {i + 2}번 줄: {e.message}")
-            errors[e.kind] += 1
-    print(f"전체 줄: {comma(len(lines))}")
-    print(f"읽은 청구: {comma(ok)}")
-    print(f"오류: {comma(sum(errors))}")
-    for kind, n in enumerate(errors):
-        print(f"  {KIND_NAMES[kind]}: {comma(n)}")
+    tally, recent = Tally(), []
+    process_lines(lines, 2, tally, recent, 3)
+
+    print_tally(tally)
     return 0
+
+
+def print_tally(t):
+    print(f"전체 줄: {comma(t.lines)}")
+    print(f"지급: {comma(t.paid)}건, 총액 {comma(t.paid_total)}원")
+    print(f"반려: {comma(t.rejected)}건")
+    print(f"오류: {comma(t.error_total())}건")
+    for kind, n in enumerate(t.errors):
+        print(f"  {KIND_NAMES[kind]}: {comma(n)}")
 
 
 def main(argv):

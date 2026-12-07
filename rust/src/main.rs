@@ -1,7 +1,8 @@
 use std::process::ExitCode;
 
 use claims::comma;
-use claims::parse::{data_lines, parse_line, ParseError};
+use claims::parse::{data_lines, ParseError};
+use claims::process::{process_lines, Tally};
 
 const USAGE: &str = "사용법: claims bench <csv>";
 
@@ -16,9 +17,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// 02장: 파일을 읽고 줄마다 parse_line을 불러 성공과 오류를 센다.
 fn bench(path: &str) -> ExitCode {
-    // 파일 읽기도 실패할 수 있다. Result를 match로 열어 본다.
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) => {
@@ -28,24 +27,20 @@ fn bench(path: &str) -> ExitCode {
     };
     let lines = data_lines(&text);
 
-    let mut ok = 0u64;
-    let mut errors = [0u64; ParseError::KINDS];
-    for (i, line) in lines.iter().enumerate() {
-        match parse_line(line) {
-            Ok(_claim) => ok += 1,
-            Err(e) => {
-                if errors.iter().sum::<u64>() < 3 {
-                    println!("  {}번 줄: {}", i + 2, e.message()); // +2: 머리줄과 1부터 세기
-                }
-                errors[e.kind()] += 1;
-            }
-        }
-    }
-    println!("전체 줄: {}", comma(lines.len() as u64));
-    println!("읽은 청구: {}", comma(ok));
-    println!("오류: {}", comma(errors.iter().sum()));
-    for (kind, n) in errors.iter().enumerate() {
+    let mut tally = Tally::default();
+    let mut recent = Vec::new();
+    process_lines(&lines, 2, &mut tally, &mut recent, 3);
+
+    print_tally(&tally);
+    ExitCode::SUCCESS
+}
+
+fn print_tally(t: &Tally) {
+    println!("전체 줄: {}", comma(t.lines));
+    println!("지급: {}건, 총액 {}원", comma(t.paid), comma(t.paid_total));
+    println!("반려: {}건", comma(t.rejected));
+    println!("오류: {}건", comma(t.error_total()));
+    for (kind, n) in t.errors.iter().enumerate() {
         println!("  {}: {}", ParseError::kind_name(kind), comma(*n));
     }
-    ExitCode::SUCCESS
 }

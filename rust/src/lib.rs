@@ -2,6 +2,7 @@
 
 pub mod model;
 pub mod parse;
+pub mod process;
 
 /// 1234567 -> "1,234,567". 화면과 bench 출력에서 같이 쓴다.
 pub fn comma(n: u64) -> String {
