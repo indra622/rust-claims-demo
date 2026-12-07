@@ -2,6 +2,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use claims::comma;
+use claims::measure::max_rss_bytes;
 use claims::parallel::{run_parallel, Progress};
 use claims::parse::{data_lines, ParseError};
 use claims::process::Tally;
@@ -78,8 +79,9 @@ fn tui_result(r: std::io::Result<()>) -> ExitCode {
     }
 }
 
+/// 화면 없이 처리하고 결과와 측정값만 출력한다. (07장에서 측정을 자세히 함)
 fn bench(args: &Args) -> ExitCode {
-    let start = Instant::now();
+    let t0 = Instant::now();
     let text = match std::fs::read_to_string(&args.path) {
         Ok(text) => text,
         Err(e) => {
@@ -88,14 +90,41 @@ fn bench(args: &Args) -> ExitCode {
         }
     };
     let lines = data_lines(&text);
-    let result = run_parallel(&lines, args.threads, &Progress::new(args.threads));
-    let elapsed = start.elapsed().as_secs_f64();
+    let read_s = t0.elapsed().as_secs_f64();
 
+    let t1 = Instant::now();
+    let result = run_parallel(&lines, args.threads, &Progress::new(args.threads));
+    let process_s = t1.elapsed().as_secs_f64();
+    let total_s = t0.elapsed().as_secs_f64();
+
+    println!("구현: Rust | 스레드 {}개 | 파일 {}", args.threads, args.path);
     print_tally(&result.tally);
     let per_thread: Vec<String> = result.per_thread.iter().map(|n| comma(*n)).collect();
-    println!("스레드 {}개, 스레드별 줄 수: {}", args.threads, per_thread.join(" / "));
-    println!("경과 시간: {:.3}초 (파일 읽기 포함)", elapsed);
+    println!("스레드별 줄 수: {}", per_thread.join(" / "));
+    print_timing("rust", args.threads, result.tally.lines, read_s, process_s, total_s, max_rss_bytes());
     ExitCode::SUCCESS
+}
+
+/// 측정값 출력. 사람이 읽는 줄과, 스크립트가 읽는 TIMING 줄을 같이 찍는다.
+fn print_timing(name: &str, threads: usize, lines: u64, read_s: f64, process_s: f64, total_s: f64, rss: Option<u64>) {
+    let rate = if process_s > 0.0 { lines as f64 / process_s } else { 0.0 };
+    let rss_mb = rss.map(|b| b as f64 / 1_048_576.0);
+    println!("시간: 읽기 {:.3}초 + 처리 {:.3}초 = {:.3}초", read_s, process_s, total_s);
+    println!("처리량: 초당 {}건 (처리 시간 기준)", comma(rate as u64));
+    match rss_mb {
+        Some(mb) => println!("최대 메모리(RSS): {:.1} MiB", mb),
+        None => println!("최대 메모리(RSS): 측정 못 함"),
+    }
+    println!(
+        "TIMING impl={} threads={} read_s={:.4} process_s={:.4} total_s={:.4} rows_per_s={:.0} max_rss_mib={}",
+        name,
+        threads,
+        read_s,
+        process_s,
+        total_s,
+        rate,
+        rss_mb.map(|mb| format!("{:.1}", mb)).unwrap_or_else(|| String::from("NA"))
+    );
 }
 
 fn print_tally(t: &Tally) {

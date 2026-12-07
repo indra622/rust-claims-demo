@@ -1,6 +1,7 @@
 //! 보험 청구 처리기. 장(章)마다 모듈이 하나씩 늘어난다.
 
 pub mod guide;
+pub mod measure;
 pub mod model;
 pub mod parallel;
 pub mod parse;

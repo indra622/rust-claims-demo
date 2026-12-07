@@ -10,6 +10,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from claims import comma  # noqa: E402
+from claims.measure import max_rss_bytes  # noqa: E402
 from claims.parallel import run_parallel  # noqa: E402
 from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
 
@@ -42,21 +43,38 @@ def parse_args(raw):
 
 
 def bench(args):
-    start = time.perf_counter()
+    """화면 없이 처리하고 결과와 측정값만 출력한다. (07장에서 측정을 자세히 함)"""
+    t0 = time.perf_counter()
     try:
         text = read_text(args["path"])
     except OSError as e:
         print(f"{args['path']}을(를) 읽지 못함: {e}", file=sys.stderr)
         return 1
     lines = data_lines(text)
-    result = run_parallel(lines, args["threads"])
-    elapsed = time.perf_counter() - start
+    read_s = time.perf_counter() - t0
 
+    t1 = time.perf_counter()
+    result = run_parallel(lines, args["threads"])
+    process_s = time.perf_counter() - t1
+    total_s = time.perf_counter() - t0
+
+    print(f"구현: Python | 스레드 {args['threads']}개 | 파일 {args['path']}")
     print_tally(result.tally)
-    per_thread = " / ".join(comma(n) for n in result.per_thread)
-    print(f"스레드 {args['threads']}개, 스레드별 줄 수: {per_thread}")
-    print(f"경과 시간: {elapsed:.3f}초 (파일 읽기 포함)")
+    print(f"스레드별 줄 수: {' / '.join(comma(n) for n in result.per_thread)}")
+    print_timing("python", args["threads"], result.tally.lines, read_s, process_s, total_s, max_rss_bytes())
     return 0
+
+
+def print_timing(name, threads, lines, read_s, process_s, total_s, rss):
+    """측정값 출력. 사람이 읽는 줄과, 스크립트가 읽는 TIMING 줄을 같이 찍는다."""
+    rate = lines / process_s if process_s > 0 else 0.0
+    rss_mb = None if rss is None else rss / 1_048_576
+    print(f"시간: 읽기 {read_s:.3f}초 + 처리 {process_s:.3f}초 = {total_s:.3f}초")
+    print(f"처리량: 초당 {comma(int(rate))}건 (처리 시간 기준)")
+    print("최대 메모리(RSS): 측정 못 함" if rss_mb is None else f"최대 메모리(RSS): {rss_mb:.1f} MiB")
+    rss_text = "NA" if rss_mb is None else f"{rss_mb:.1f}"
+    print(f"TIMING impl={name} threads={threads} read_s={read_s:.4f} process_s={process_s:.4f} "
+          f"total_s={total_s:.4f} rows_per_s={rate:.0f} max_rss_mib={rss_text}")
 
 
 def print_tally(t):
