@@ -1,6 +1,7 @@
 //! 보험 청구 처리기. 장(章)마다 모듈이 하나씩 늘어난다.
 
 pub mod model;
+pub mod parse;
 
 /// 1234567 -> "1,234,567". 화면과 bench 출력에서 같이 쓴다.
 pub fn comma(n: u64) -> String {
