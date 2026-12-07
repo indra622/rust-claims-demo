@@ -106,6 +106,10 @@ pub enum Verdict {
     Approve(ApprovedClaim), // 지급해도 됨
     Reject(Claim),          // 반려 (서류 누락)
     Escalate(Claim),        // 04장: 정밀 심사 (금액이 기준 초과)
+    // [장면 2] "보류" 상태. `cargo build --features demo-hold`로 켠다.
+    // 처리하는 곳을 고치지 않았으므로 컴파일 오류 E0004가 나야 정상이다.
+    #[cfg(feature = "demo-hold")]
+    Hold(Claim), // 보류 (서류 보완중)
 }
 
 impl Claim {
@@ -114,6 +118,10 @@ impl Claim {
     pub fn review(self) -> Verdict {
         if self.docs == Docs::Missing {
             return Verdict::Reject(self);
+        }
+        #[cfg(feature = "demo-hold")]
+        if self.docs == Docs::Pending {
+            return Verdict::Hold(self); // [장면 2] 서류 보완중이면 보류
         }
         if self.amount > self.product.review_limit() {
             return Verdict::Escalate(self);

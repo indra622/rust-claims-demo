@@ -160,6 +160,7 @@ class App:
             except ParseError:
                 continue
             label = f"{claim.claim_id} {claim.product.value} {comma(claim.amount)}원 서류 {claim.docs.value}"
+            want, outcome = False, ""
             match review(claim):
                 case Approve(approved):
                     payment = approved.pay()

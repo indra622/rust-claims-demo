@@ -8,6 +8,8 @@ Claim(amount="12만원")처럼 잘못 넣어도 만들어진다.
 from dataclasses import dataclass
 from enum import Enum
 
+from . import demo
+
 
 class Product(Enum):
     MEDICAL = "실손"
@@ -85,10 +87,17 @@ class Escalate:  # 04장: 정밀 심사
     claim: Claim
 
 
+@dataclass
+class Hold:  # [장면 2] 보류 (서류 보완중). --demo hold일 때만 나온다.
+    claim: Claim
+
+
 def review(claim: Claim):
     """심사. 넘겨준 claim은 호출한 쪽에서도 계속 쓸 수 있다(이동이 없다)."""
     if claim.docs is Docs.MISSING:
         return Reject(claim)
+    if demo.enabled("hold") and claim.docs is Docs.PENDING:
+        return Hold(claim)  # [장면 2] 서류 보완중이면 보류. 처리하는 match는 고치지 않았다.
     if claim.amount > claim.product.review_limit():
         return Escalate(claim)
     return Approve(ApprovedClaim(claim))
