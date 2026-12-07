@@ -5,28 +5,51 @@ python3 -I 로 실행해도 claims 패키지를 찾도록 이 파일이 있는 �
 
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from claims import comma  # noqa: E402
+from claims.parallel import run_parallel  # noqa: E402
 from claims.parse import KIND_NAMES, data_lines, read_text  # noqa: E402
-from claims.process import Tally, process_lines  # noqa: E402
 
-USAGE = "사용법: python3 -I python/app.py bench <csv>"
+USAGE = "사용법: python3 -I python/app.py bench <csv> [--threads N]"
 
 
-def bench(path):
+def parse_args(raw):
+    positional, threads, i = [], 4, 0
+    while i < len(raw):
+        if raw[i] == "--threads":
+            if i + 1 >= len(raw):
+                raise ValueError("--threads 다음에 숫자가 필요함")
+            value = raw[i + 1]
+            if not (value.isascii() and value.isdigit() and int(value) >= 1):
+                raise ValueError(f"--threads 값이 1 이상 정수가 아님: {value}")
+            threads = int(value)
+            i += 2
+        else:
+            positional.append(raw[i])
+            i += 1
+    if len(positional) != 2:
+        raise ValueError(USAGE)
+    return {"command": positional[0], "path": positional[1], "threads": threads}
+
+
+def bench(args):
+    start = time.perf_counter()
     try:
-        text = read_text(path)
+        text = read_text(args["path"])
     except OSError as e:
-        print(f"{path}을(를) 읽지 못함: {e}", file=sys.stderr)
+        print(f"{args['path']}을(를) 읽지 못함: {e}", file=sys.stderr)
         return 1
     lines = data_lines(text)
+    result = run_parallel(lines, args["threads"])
+    elapsed = time.perf_counter() - start
 
-    tally, recent = Tally(), []
-    process_lines(lines, 2, tally, recent, 3)
-
-    print_tally(tally)
+    print_tally(result.tally)
+    per_thread = " / ".join(comma(n) for n in result.per_thread)
+    print(f"스레드 {args['threads']}개, 스레드별 줄 수: {per_thread}")
+    print(f"경과 시간: {elapsed:.3f}초 (파일 읽기 포함)")
     return 0
 
 
@@ -43,9 +66,14 @@ def print_tally(t):
     print(t.result_line())
 
 
-def main(argv):
-    if len(argv) == 2 and argv[0] == "bench":
-        return bench(argv[1])
+def main(raw):
+    try:
+        args = parse_args(raw)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if args["command"] == "bench":
+        return bench(args)
     print(USAGE, file=sys.stderr)
     return 2
 

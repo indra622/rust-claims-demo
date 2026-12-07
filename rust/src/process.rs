@@ -38,6 +38,18 @@ impl Tally {
         )
     }
 
+    /// 다른 집계표를 더한다. 스레드별 결과를 합칠 때 쓴다.
+    pub fn merge(&mut self, other: &Tally) {
+        self.lines += other.lines;
+        self.paid += other.paid;
+        self.paid_total += other.paid_total;
+        self.rejected += other.rejected;
+        self.review += other.review;
+        for (mine, theirs) in self.errors.iter_mut().zip(other.errors.iter()) {
+            *mine += theirs;
+        }
+    }
+
     pub fn record_payment(&mut self, payment: &Payment) {
         self.paid += 1;
         self.paid_total += payment.amount;

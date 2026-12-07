@@ -1,15 +1,55 @@
 use std::process::ExitCode;
+use std::time::Instant;
 
 use claims::comma;
+use claims::parallel::run_parallel;
 use claims::parse::{data_lines, ParseError};
-use claims::process::{process_lines, Tally};
+use claims::process::Tally;
 
-const USAGE: &str = "사용법: claims bench <csv>";
+const USAGE: &str = "사용법: claims bench <csv> [--threads N]";
+
+/// 명령줄에서 읽은 설정.
+struct Args {
+    command: String,
+    path: String,
+    threads: usize,
+}
+
+fn parse_args(raw: &[String]) -> Result<Args, String> {
+    let mut positional = Vec::new();
+    let mut threads = 4;
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == "--threads" {
+            let value = raw.get(i + 1).ok_or("--threads 다음에 숫자가 필요함")?;
+            threads = value
+                .parse::<usize>()
+                .ok()
+                .filter(|n| *n >= 1)
+                .ok_or(format!("--threads 값이 1 이상 정수가 아님: {}", value))?;
+            i += 2;
+        } else {
+            positional.push(raw[i].clone());
+            i += 1;
+        }
+    }
+    match positional.as_slice() {
+        [command, path] => Ok(Args { command: command.clone(), path: path.clone(), threads }),
+        _ => Err(String::from(USAGE)),
+    }
+}
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.as_slice() {
-        [cmd, path] if cmd == "bench" => bench(path),
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let args = match parse_args(&raw) {
+        Ok(args) => args,
+        Err(msg) => {
+            eprintln!("{}", msg);
+            return ExitCode::from(2);
+        }
+    };
+    match args.command.as_str() {
+        "bench" => bench(&args),
         _ => {
             eprintln!("{}", USAGE);
             ExitCode::from(2)
@@ -17,21 +57,23 @@ fn main() -> ExitCode {
     }
 }
 
-fn bench(path: &str) -> ExitCode {
-    let text = match std::fs::read_to_string(path) {
+fn bench(args: &Args) -> ExitCode {
+    let start = Instant::now();
+    let text = match std::fs::read_to_string(&args.path) {
         Ok(text) => text,
         Err(e) => {
-            eprintln!("{}을(를) 읽지 못함: {}", path, e);
+            eprintln!("{}을(를) 읽지 못함: {}", args.path, e);
             return ExitCode::FAILURE;
         }
     };
     let lines = data_lines(&text);
+    let result = run_parallel(&lines, args.threads);
+    let elapsed = start.elapsed().as_secs_f64();
 
-    let mut tally = Tally::default();
-    let mut recent = Vec::new();
-    process_lines(&lines, 2, &mut tally, &mut recent, 3);
-
-    print_tally(&tally);
+    print_tally(&result.tally);
+    let per_thread: Vec<String> = result.per_thread.iter().map(|n| comma(*n)).collect();
+    println!("스레드 {}개, 스레드별 줄 수: {}", args.threads, per_thread.join(" / "));
+    println!("경과 시간: {:.3}초 (파일 읽기 포함)", elapsed);
     ExitCode::SUCCESS
 }
 
