@@ -1,6 +1,6 @@
 //! 튜토리얼 화면 그리기. 내용은 tutorial.rs가 만들고, 여기서는 칸에 맞춰 줄을 나누고 그린다.
 //!
-//! 화면 (위에서 아래로): 설명과 Rust/Python 대비, 청구 한 건 따라가기, 코드 나란히 보기(왼쪽 Rust, 오른쪽 Python).
+//! 설명과 Rust/Python 대비가 기본이다. c로 청구 한 건과 코드를 함께 본다.
 //! 키 안내 줄은 tui.rs가 그린다.
 //! x를 누르면 코드 자리에 "직접 해 보기"가 나온다: 왼쪽 Rust 컴파일 에러, 오른쪽 Python 실행 결과(둘 다 저장한 실제 출력).
 
@@ -281,8 +281,15 @@ fn short_label(regions: &[Region]) -> String {
     region_label(regions).rsplit('/').next().unwrap_or_default().to_string()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    None,
+    Code,
+    Try,
+}
+
 /// 튜토리얼 화면(제목 줄과 키 안내 줄 사이). step 0은 목차.
-pub fn draw(frame: &mut Frame, area: Rect, step: usize, show_try: bool) {
+pub fn draw(frame: &mut Frame, area: Rect, step: usize, detail: Detail) {
     let all = steps();
     if step == 0 || step > all.len() {
         draw_contents(frame, area);
@@ -291,9 +298,9 @@ pub fn draw(frame: &mut Frame, area: Rect, step: usize, show_try: bool) {
     let s = &all[step - 1];
     let inner = area.width.saturating_sub(2) as usize;
     let explain = explain_rows(s, inner);
-    let tracked = track_rows(s, inner);
+    let tracked = if detail == Detail::Code { track_rows(s, inner) } else { Vec::new() };
     let explain_h = explain.len() as u16 + 2;
-    let track_h = if show_try { 0 } else { tracked.len() as u16 + 2 };
+    let track_h = if detail != Detail::Code { 0 } else { tracked.len() as u16 + 2 };
     let [top, middle, body] = Layout::vertical([
         Constraint::Length(explain_h),
         Constraint::Length(track_h),
@@ -306,13 +313,13 @@ pub fn draw(frame: &mut Frame, area: Rect, step: usize, show_try: bool) {
         Paragraph::new(explain).block(pane(title, Color::Cyan)),
         top,
     );
-    if !show_try {
+    if detail == Detail::Code {
         let title = format!(" 청구 한 건 따라가기: {} (실손, 185,300원), Rust에서 실제로 나온 값 ", TRACKED_ID);
         let short = format!(" 따라가기: {}, Rust 실제 값 ", TRACKED_ID);
         let title = fit_title(title, short, middle.width as usize);
         frame.render_widget(Paragraph::new(tracked).block(pane(title, Color::Green)), middle);
         draw_code(frame, body, s);
-    } else {
+    } else if detail == Detail::Try {
         draw_try(frame, body, s);
     }
 }
@@ -375,7 +382,7 @@ pub fn contents_rows(cols: usize) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
     let intro = [
         "청구 처리기 코드에 실제로 쓰인 Rust 개념을 한 단계에 하나씩 봅니다. 같은 실수를 Python으로 하면 어떻게 되는지도 나란히 봅니다.",
-        "단계마다: 설명, Rust와 Python 대비(언제 알게 되나, 누가 막아 주나), 청구 한 건 따라가기, 코드 나란히 보기(왼쪽 Rust, 오른쪽 Python, ▶는 차이 나는 줄), x로 직접 해 보기.",
+        "단계에서 c를 누르면 청구 한 건과 두 언어의 코드가 나옵니다. x를 누르면 같은 실수의 결과가 나옵니다. 같은 키로 닫습니다.",
         "튜토리얼은 속도를 다루지 않습니다. 속도 비교는 대시보드와 측정 화면(b)에서 봅니다.",
         "따라가는 청구: CLM00000009 (시드 42 데이터 10번 줄, 실손, 185,300원, 서류 완료). 모든 단계에서 같은 청구를 봅니다.",
     ];

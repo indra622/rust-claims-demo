@@ -44,27 +44,24 @@ if demo.enabled("hold") and claim.docs is Docs.PENDING:
 | Rust | `cargo build --release --features demo-hold` (또는 `#[cfg(feature = "demo-hold")]` 두 줄을 지움) | 플래그 없이 빌드 |
 | Python | `bench`에 `--demo hold`를 붙임 | 붙이지 않음 |
 
-### bacon 화면으로 보여 주기 (후속 01)
+### 발표 화면에서 보여 주기
 
-`sh demo/start.sh`로 띄운 화면에서는 빌드 명령 없이 **주석 한 줄**로 켜고 끕니다. 오른쪽 위 칸의 bacon(저장할 때마다 `cargo check`를 다시 돌리는 도구)과 왼쪽 앱의 "컴파일러 상태" 칸에 에러가 바로 뜹니다.
+`sh demo/start.sh`로 띄운 화면에서는 빌드 명령 없이 **주석 한 줄**로 켜고 끕니다. bacon이 뒤에서 `cargo check`를 실행합니다. 왼쪽 앱의 "컴파일러 상태" 칸에서 에러를 확인합니다.
 
 - 켜는 줄: `rust/src/model.rs` 119번 줄 `// Hold(Claim), // [장면 2] ...` (`Verdict` enum 안)
-- 오른쪽 아래 칸에서 `python3 -I demo/toggle.py 2 on`
-- 보이는 것(2026-12-07 후속 03 검증 때 캡처):
+- 오른쪽 셸에서 `python3 -I demo/toggle.py 2 on`
+- 160x45 발표 화면에서 캡처한 왼쪽 앱의 출력입니다.
 
   ```text
-  bacon:  rust  check  2 errors
-          error[E0004]: non-exhaustive patterns: `Verdict::Hold(_)` not covered
-             --> src/process.rs:73:11
-  앱:     에러 2개, 경고 0개 (3초 전 검사)
-          error E0004 src/process.rs:73:11 non-exhaustive patterns: `Verdict::Hold(_)` not covered
-          error E0004 src/tutorial.rs:245:11 non-exhaustive patterns: `&Verdict::Hold(_)` not covered
+  에러 2개, 경고 0개 (0초 전 검사)
+  error E0004 src/process.rs:73:11 non-exhaustive patterns: `Verdict::Hold(_)` not covered
+  error E0004 src/tutorial.rs:247:11 non-exhaustive patterns: `&Verdict::Hold(_)` not covered
   ```
 
-  두 번째 위치가 본문(`scene-2` 태그)의 `tui.rs:222`가 아니라 `tutorial.rs:245`인 것은 후속 03에서 튜토리얼이 Rust 개념 화면으로 바뀌었기 때문입니다. 지금은 튜토리얼 3단계 화면이 "어느 갈래인가"를 보여 주려고 `Verdict`를 `match`합니다(`arm_name`). 에러의 뜻은 같습니다. 튜토리얼 3단계(match)에서 `x`를 누르면 같은 실수의 최신 출력(첫 번째 에러)이 나옵니다.
+  두 번째 위치가 본문(`scene-2` 태그)의 `tui.rs:222`가 아니라 `tutorial.rs:247`인 것은 후속 03에서 튜토리얼이 Rust 개념 화면으로 바뀌었기 때문입니다. 지금은 튜토리얼 3단계 화면이 "어느 갈래인가"를 보여 주려고 `Verdict`를 `match`합니다(`arm_name`). 에러의 뜻은 같습니다. 튜토리얼 3단계(match)에서 `x`를 누르면 같은 실수의 최신 출력(첫 번째 에러)이 나옵니다.
 - 끄기: `python3 -I demo/toggle.py 2 off`
 
-`toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 docs/presenting.md의 "bacon 주의" 절). 편집기로 직접 고쳤는데 bacon 칸이 그대로라면 오른쪽 아래 칸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.
+`toggle.py`는 줄을 바꾼 뒤 `bacon --send rerun`으로 "지금 다시 검사"를 알립니다. 이 컴퓨터에서는 bacon 3.26.0의 파일 감시만으로는 저장을 가끔 놓쳤기 때문입니다(자세한 기록은 docs/presenting.md의 "bacon 주의" 절). 편집기로 직접 고쳤는데 컴파일러 상태가 그대로라면 오른쪽 셸에서 `(cd rust && bacon --send rerun)`을 실행하세요. 장면을 마치면 `python3 -I demo/toggle.py status`로 세 줄이 모두 꺼졌는지 확인합니다.
 
 ## 진행
 

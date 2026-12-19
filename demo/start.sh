@@ -1,13 +1,5 @@
 #!/bin/sh
-# 발표 화면을 한 번에 띄운다 (tmux 창 하나를 세 칸으로 나눔).
-#
-#   +---------------------------+----------------------+
-#   |                           | bacon (rust/ 감시)    |
-#   |  앱 대시보드 (Rust 앱)      +----------------------+
-#   |  b: hyperfine 측정         | 조작용 셸              |
-#   |                           | (장면 토글, hyperfine) |
-#   +---------------------------+----------------------+
-#
+# 왼쪽에는 앱, 오른쪽에는 장면을 조작할 셸을 띄운다.
 # 사용: sh demo/start.sh [-r] [csv]     (기본 data/claims.csv, 없으면 만든다)
 #       -r: 이미 떠 있는 세션을 닫고 새로 띄움 (코드를 고친 뒤 다시 볼 때). 없으면 기존 세션에 붙음
 #       끝내기: ./demo/stop.sh
@@ -56,16 +48,10 @@ rm -f rust/.bacon-locations
 
 # tmux 서버가 이미 떠 있으면 새 칸은 이 셸의 환경 변수를 물려받지 않는다. 그래서 env로 직접 넘긴다.
 APP="env CARGO_TARGET_DIR='$TARGET' '$BIN' run '$CSV' --threads $THREADS --measure-out '$MEASURE_OUT'; exec \${SHELL:-sh}"
-if command -v bacon >/dev/null 2>&1; then
-  BACON="env CARGO_TARGET_DIR='$TARGET' bacon; exec \${SHELL:-sh}"
-else
-  BACON="echo 'bacon이 없습니다. 설치하면 이 칸에서 저장할 때마다 cargo check 결과가 보입니다.'; exec \${SHELL:-sh}"
-fi
-SHELL_PANE="env CARGO_TARGET_DIR='$TARGET' DEMO_CSV='$CSV' sh demo/panel-help.sh; exec env CARGO_TARGET_DIR='$TARGET' \${SHELL:-sh}"
+SHELL_PANE="exec env CARGO_TARGET_DIR='$TARGET' DEMO_CSV='$CSV' sh demo/panel-help.sh"
 
 tmux new-session -d -s "$SESSION" -x "${COLS:-160}" -y "${ROWS:-45}" -c "$ROOT" "$APP"
-tmux split-window -h -t "$SESSION:0.0" -l 40% -c "$ROOT/rust" "$BACON"
-tmux split-window -v -t "$SESSION:0.1" -l 45% -c "$ROOT" "$SHELL_PANE"
+tmux split-window -h -t "$SESSION:0.0" -l 40% -c "$ROOT" "$SHELL_PANE"
 tmux select-pane -t "$SESSION:0.0"
 
 if [ "${NO_ATTACH:-0}" = 1 ]; then

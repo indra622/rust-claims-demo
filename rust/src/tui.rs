@@ -25,7 +25,7 @@ use crate::guide::{Guide, DASH_DONE, DASH_READING, DASH_RUNNING, INTRO, MEASURE,
 use crate::parallel::{run_parallel, ParallelResult, Progress};
 use crate::parse::data_lines;
 use crate::tutorial::{steps, tryit};
-use crate::tutorial_view;
+use crate::tutorial_view::{self, Detail};
 use crate::viewer::Viewer;
 
 /// 일하는 스레드가 돌려주는 값: 결과와 처리에 걸린 초.
@@ -115,8 +115,8 @@ struct App {
     bacon_alive: Cell<Option<(Instant, bool)>>,
     /// 튜토리얼 단계. 0 = 목차, 1..=14 = 개념 단계.
     step: usize,
-    /// x를 눌러 "직접 해 보기"를 보고 있는지
-    show_try: bool,
+    detail: Detail,
+    help_open: bool,
     /// 방금 누른 숫자와 시각. 1초 안에 숫자를 하나 더 누르면 두 자리 단계(10~14)로 간다.
     digit: Option<(usize, Instant)>,
     job: Option<Job>,
@@ -185,7 +185,8 @@ impl App {
             measure: None,
             bacon_alive: Cell::new(None),
             step: 0,
-            show_try: false,
+            detail: Detail::None,
+            help_open: false,
             digit: None,
             job: None,
             saved_job: None,
@@ -195,7 +196,10 @@ impl App {
     }
 
     fn on_key(&mut self, code: KeyCode, ctrl_c: bool) {
-        // q는 어디서나 끝내기.
+        if self.help_open || code == KeyCode::Char('?') {
+            self.help_open = !self.help_open;
+            return;
+        }
         if ctrl_c || code == KeyCode::Char('q') {
             self.quit = true;
             return;
@@ -238,7 +242,7 @@ impl App {
         }
     }
 
-    /// 튜토리얼 키: ←/→ 또는 Enter로 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로.
+    /// 튜토리얼 키: ←/→ 또는 Enter로 이전/다음, 숫자 단계로, c 코드, x 직접 해 보기, t/Esc 대시보드로.
     fn on_tutorial_key(&mut self, code: KeyCode) {
         let last = steps().len();
         match code {
@@ -251,15 +255,20 @@ impl App {
                 }
             }
             KeyCode::Left => self.go(self.step.saturating_sub(1)),
-            KeyCode::Char('x') if self.has_try() => self.show_try = !self.show_try,
+            KeyCode::Char('c') if self.step > 0 => self.toggle(Detail::Code),
+            KeyCode::Char('x') if self.has_try() => self.toggle(Detail::Try),
             KeyCode::Char(c) if c.is_ascii_digit() => self.on_digit(c as usize - '0' as usize),
             _ => {}
         }
     }
 
+    fn toggle(&mut self, detail: Detail) {
+        self.detail = if self.detail == detail { Detail::None } else { detail };
+    }
+
     fn go(&mut self, step: usize) {
         self.step = step;
-        self.show_try = false;
+        self.detail = Detail::None;
     }
 
     /// 지금 단계에 "직접 해 보기"가 있는지. 없으면 x를 숨긴다.
@@ -301,7 +310,7 @@ impl App {
         }
         self.mode = Mode::Run;
         self.view = View::Dashboard;
-        self.show_try = false;
+        self.detail = Detail::None;
     }
 
     fn measuring(&self) -> bool {
@@ -319,78 +328,52 @@ impl App {
         ));
     }
 
-    fn guide(&self) -> &'static Guide {
-        if self.view == View::Measure {
-            let fallback = self.measure.as_ref().is_some_and(|m| {
-                m.lock().expect("잠금이 오염됨").method == Some(Method::SelfBench)
-            });
-            return if fallback { &MEASURE_FALLBACK } else { &MEASURE };
-        }
-        match &self.job {
-            Some(job) if job.is_done() => &DASH_DONE,
-            Some(job) if job.progress.total_lines.load(Ordering::Relaxed) > 0 => &DASH_RUNNING,
-            _ => &DASH_READING,
-        }
-    }
-
     fn draw(&self, frame: &mut Frame) {
-        if self.mode == Mode::Tutorial {
-            let [title, body, help] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(10), Constraint::Length(1)]).areas(frame.area());
-            self.draw_title(frame, title);
-            tutorial_view::draw(frame, body, self.step, self.show_try);
-            self.draw_help(frame, help);
-            return;
-        }
-        if self.view == View::Data {
-            let [title, body, help] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(10), Constraint::Length(1)]).areas(frame.area());
-            self.draw_title(frame, title);
-            if let Some(v) = &self.viewer {
-                v.draw(frame, body);
-            }
-            self.draw_help(frame, help);
-            return;
-        }
-        let [title, gauge, body, compiler, guide, help] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(3),
-            Constraint::Min(12),
-            Constraint::Length(5),
-            Constraint::Length(7),
-            Constraint::Length(1),
-        ])
-        .areas(frame.area());
-
+        let [title, body, keys] =
+            Layout::vertical([Constraint::Length(1), Constraint::Min(0), Constraint::Length(1)]).areas(frame.area());
         self.draw_title(frame, title);
+        if self.help_open {
+            self.draw_help(frame, body);
+            frame.render_widget(Paragraph::new(" 아무 키나 누르면 도움말을 닫습니다."), keys);
+            return;
+        }
+        frame.render_widget(Paragraph::new(self.menu()), keys);
+        if self.mode == Mode::Tutorial {
+            tutorial_view::draw(frame, body, self.step, self.detail);
+            return;
+        }
         match self.view {
             View::Dashboard => {
-                // 세로 40줄 이상이면 맨 위에 "이 앱이 하는 일" 칸. 최근 오류 칸(5줄 + 테두리)은 남긴다.
-                let intro_h = if frame.area().height >= 40 { intro_rows(body.width).len() as u16 + 2 } else { 0 };
-                let intro_h = intro_h.min(body.height.saturating_sub(8 + 7));
-                let intro_h = if intro_h > 2 { intro_h } else { 0 };
-                let [intro, body] = Layout::vertical([Constraint::Length(intro_h), Constraint::Min(0)]).areas(body);
-                if intro_h > 0 {
-                    let block = Block::bordered().title(" 이 앱이 하는 일 ").border_style(Style::new().fg(Color::Cyan));
-                    frame.render_widget(Paragraph::new(intro_rows(body.width)).block(block), intro);
-                }
-                let [middle, work] = Layout::vertical([Constraint::Length(8), Constraint::Min(4)]).areas(body);
-                let [counts, threads] =
-                    Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).areas(middle);
-                self.draw_gauge(frame, gauge);
+                let lines = intro_rows(body.width);
+                let [intro, counts, compiler, _] = Layout::vertical([
+                    Constraint::Length(lines.len() as u16 + 2),
+                    Constraint::Length(7),
+                    Constraint::Length(5),
+                    Constraint::Min(0),
+                ]).areas(body);
+                let block = Block::bordered().title(" 이 앱이 하는 일 ").border_style(Style::new().fg(Color::Cyan));
+                frame.render_widget(Paragraph::new(lines).block(block), intro);
                 self.draw_counts(frame, counts);
-                self.draw_threads(frame, threads);
-                self.draw_work(frame, work);
+                self.draw_compiler(frame, compiler);
             }
             View::Measure => {
+                let [gauge, results, threads, compiler] = Layout::vertical([
+                    Constraint::Length(3),
+                    Constraint::Min(16),
+                    Constraint::Length((self.threads.min(8) + 2) as u16),
+                    Constraint::Length(5),
+                ]).areas(body);
                 self.draw_measure_gauge(frame, gauge);
-                self.draw_measure(frame, body);
+                self.draw_measure(frame, results);
+                self.draw_threads(frame, threads);
+                self.draw_compiler(frame, compiler);
             }
-            View::Data => {} // 위에서 따로 그림
+            View::Data => {
+                if let Some(v) = &self.viewer {
+                    v.draw(frame, body);
+                }
+            }
         }
-        self.draw_compiler(frame, compiler);
-        self.draw_guide(frame, guide);
-        self.draw_help(frame, help);
     }
 
     fn draw_measure_gauge(&self, frame: &mut Frame, area: Rect) {
@@ -530,16 +513,13 @@ impl App {
 
     fn draw_compiler(&self, frame: &mut Frame, area: Rect) {
         let mut lines = Vec::new();
-        // 안내 문장 한 줄일 때만 접는다. 에러 목록은 한 줄에 하나씩 두어 줄 수 계산(room)을 지킨다.
+        // 에러가 여러 개면 위치가 모두 보이도록 한 줄에 하나씩 둔다.
         let mut wrap = false;
         let running = self.bacon_running();
         let border = match read_status(&self.bacon_file) {
             CompilerStatus::Missing => {
                 wrap = true;
-                lines.push(Line::from(format!(
-                    "bacon(저장할 때마다 cargo check를 돌리는 도구)이 꺼져 있습니다: {} 파일이 없습니다. sh demo/start.sh로 띄우면 여기에 검사 결과가 나옵니다.",
-                    self.bacon_file.display()
-                )));
+                lines.push(Line::from("검사 결과가 없습니다. sh demo/start.sh로 발표 화면을 열면 여기에 결과가 나옵니다."));
                 Color::DarkGray
             }
             CompilerStatus::Checked { age, diags } => {
@@ -561,6 +541,7 @@ impl App {
                         format!("에러 {}개, 경고 {}개 ({})", errors, warnings, when),
                         Style::new().fg(color).add_modifier(Modifier::BOLD),
                     )));
+                    wrap = diags.len() == 1;
                     let room = (area.height as usize).saturating_sub(3);
                     for d in diags.iter().take(room) {
                         lines.push(Line::from(format!(
@@ -588,53 +569,30 @@ impl App {
     }
 
     fn draw_title(&self, frame: &mut Frame, area: Rect) {
-        // 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
-        let view = match (self.view, self.mode) {
+        let status = match (self.view, self.mode) {
             (View::Measure, _) => String::from("속도 측정"),
             (View::Data, _) => String::from("데이터 보기"),
-            (View::Dashboard, Mode::Run) => String::from("대시보드"),
             (View::Dashboard, Mode::Tutorial) => match steps().get(self.step.wrapping_sub(1)) {
                 Some(s) => format!("튜토리얼 {}/{} {}", self.step, steps().len(), s.title),
                 None => String::from("튜토리얼 목차"),
             },
-        };
-        let text = format!(" Rust 청구 처리기 [{}] | {} | 스레드 {}", view, self.path, self.threads);
-        let style = Style::new().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD);
-        frame.render_widget(Paragraph::new(text).style(style), area);
-    }
-
-    fn draw_gauge(&self, frame: &mut Frame, area: Rect) {
-        let (ratio, label) = match &self.job {
-            None => (0.0, String::from("아직 시작 전")),
-            Some(job) => {
+            (View::Dashboard, Mode::Run) => self.job.as_ref().map(|job| {
                 let total = job.progress.total_lines.load(Ordering::Relaxed);
                 let done = job.progress.done();
-                let secs = job.elapsed();
-                let rate = if secs > 0.0 { done as f64 / secs } else { 0.0 };
-                let ratio = if total > 0 { done as f64 / total as f64 } else { 0.0 };
-                let state = match &job.output {
+                match &job.output {
+                    Some(Ok(_)) => format!("완료 {}줄 {:.2}초", comma(done), job.elapsed()),
+                    Some(Err(e)) => format!("실패: {e}"),
                     None if total == 0 => String::from("파일 읽는 중"),
-                    None => String::from("처리 중"),
-                    Some(Ok(_)) => String::from("완료"),
-                    Some(Err(e)) => format!("실패: {}", e),
-                };
-                let label = format!(
-                    "{} {}/{}줄  초당 {}건  경과 {:.2}초",
-                    state,
-                    comma(done),
-                    comma(total),
-                    comma(rate as u64),
-                    secs
-                );
-                (ratio.clamp(0.0, 1.0), label)
-            }
+                    None => format!("처리 중 {}%", done * 100 / total),
+                }
+            }).unwrap_or_default(),
         };
-        let gauge = Gauge::default()
-            .block(Block::bordered().title(" 진행 "))
-            .gauge_style(Style::new().fg(Color::Green).bg(Color::DarkGray))
-            .ratio(ratio)
-            .label(label);
-        frame.render_widget(gauge, area);
+        let badge = Style::new().fg(Color::Black).bg(Color::LightRed);
+        let line = Line::from(vec![
+            Span::styled(" Rust ", badge),
+            Span::raw(format!(" 청구 처리기  {}  |  스레드 {}  |  {}", status, self.threads, self.path)),
+        ]);
+        frame.render_widget(Paragraph::new(line).style(Style::new().add_modifier(Modifier::BOLD)), area);
     }
 
     fn draw_counts(&self, frame: &mut Frame, area: Rect) {
@@ -657,11 +615,11 @@ impl App {
                 ])
             })
             .collect();
-        frame.render_widget(Paragraph::new(lines).block(Block::bordered().title(" 상태별 건수 ")), area);
+        frame.render_widget(Paragraph::new(lines).block(Block::bordered().title(" 상태별 건수와 지급 총액 ")), area);
     }
 
     fn draw_threads(&self, frame: &mut Frame, area: Rect) {
-        let block = Block::bordered().title(" 스레드별 처리량 ");
+        let block = Block::bordered().title(" 스레드별 처리량 (대시보드에서 처리한 줄 수) ");
         let inner = block.inner(area);
         frame.render_widget(block, area);
         let Some(job) = &self.job else { return };
@@ -690,21 +648,7 @@ impl App {
         frame.render_widget(Paragraph::new(lines), inner);
     }
 
-    fn draw_work(&self, frame: &mut Frame, area: Rect) {
-        // 공유 목록(Mutex)에서 최근 오류를 읽어 온다.
-        let lines: Vec<Line> = match &self.job {
-            Some(job) => {
-                let recent = job.progress.recent.lock().expect("잠금이 오염됨");
-                recent.iter().map(|s| Line::from(s.clone())).collect()
-            }
-            None => Vec::new(),
-        };
-        let block = Block::bordered().title(" 최근 오류 ");
-        frame.render_widget(Paragraph::new(lines).block(block), area);
-    }
-
-    fn draw_guide(&self, frame: &mut Frame, area: Rect) {
-        let g = self.guide();
+    fn draw_guide(&self, frame: &mut Frame, area: Rect, g: &Guide) {
         let label = |text: &'static str, color: Color| {
             Span::styled(text, Style::new().fg(color).add_modifier(Modifier::BOLD))
         };
@@ -719,92 +663,89 @@ impl App {
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).block(block), area);
     }
 
-    /// 지금 화면에서 쓸 수 있는 키 목록 (키, 긴 설명, 짧은 설명).
-    fn menu_items(&self) -> Vec<(&'static str, &'static str, &'static str)> {
-        let job_done = self.job.as_ref().is_none_or(|j| j.is_done());
-        let mut items = Vec::new();
-        if self.view == View::Data {
-            if self.viewer.as_ref().is_some_and(|v| v.typing()) {
-                return vec![("숫자", "줄 번호", "번호"), ("Enter", "가기", "가기"), ("Esc", "그만", "그만")];
-            }
-            return vec![
-                ("↑/↓ PgUp/PgDn", "이동", "이동"),
-                ("g", "줄 번호로", "줄"),
-                ("f", "걸러 보기", "거르기"),
-                ("c", "튜토리얼 청구", "청구"),
-                ("Esc", "대시보드", "뒤로"),
-                ("q", "끝내기", "끝"),
-            ];
-        }
-        match (self.view, self.mode) {
-            (View::Measure, _) => {
-                if !self.measuring() {
-                    items.push(("b", "측정 시작", "측정"));
+    fn menu(&self) -> Line<'static> {
+        let mut items = match (self.view, self.mode) {
+            (_, Mode::Tutorial) => {
+                let mut items = vec![("←/→", "이전/다음"), ("1~14", "단계")];
+                if self.step > 0 {
+                    items.push(("c", if self.detail == Detail::Code { "코드 닫기" } else { "코드" }));
                 }
-                items.push(("Tab", "대시보드로", "대시보드"));
-            }
-            (View::Dashboard, Mode::Run) => {
-                if job_done {
-                    items.push(("r", "다시 실행", "다시"));
-                }
-                items.push(("v", "데이터 보기", "데이터"));
-                items.push(("b", "속도 측정", "측정")); // Tab도 측정 화면으로 가지만, 95칸에 맞추려고 메뉴에서는 뺐다
-            }
-            (View::Data, _) => {}
-            (View::Dashboard, Mode::Tutorial) => {
                 if self.has_try() {
-                    if self.show_try {
-                        items.push(("x", "코드로 돌아가기", "코드"));
-                    } else {
-                        items.push(("x", "직접 해 보기", "해 보기"));
-                    }
+                    items.push(("x", if self.detail == Detail::Try { "직접 해 보기 닫기" } else { "직접 해 보기" }));
                 }
-                items.push(("←/→ 또는 Enter", "이전/다음", "이전/다음"));
-                items.push(("1~14", "단계로", "단계"));
+                items.push(("t/Esc", "대시보드"));
+                items
             }
+            (View::Dashboard, _) => vec![("t", "튜토리얼"), ("v", "데이터"), ("b", "속도")],
+            (View::Measure, _) => {
+                let mut items = vec![("Tab", "대시보드")];
+                if !self.measuring() {
+                    items.push(("b", "측정"));
+                }
+                items
+            }
+            (View::Data, _) if self.viewer.as_ref().is_some_and(Viewer::typing) => {
+                vec![("숫자", "줄 번호"), ("Enter", "가기"), ("Esc", "취소")]
+            }
+            (View::Data, _) => vec![("↑/↓", "이동"), ("g", "줄 번호"), ("f", "걸러 보기"), ("c", "청구"), ("Esc", "대시보드")],
+        };
+        items.extend([("?", "도움말"), ("q", "끝")]);
+        let mut spans = vec![Span::raw(" ")];
+        for (key, label) in items {
+            spans.push(Span::styled(key, Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
+            spans.push(Span::raw(format!(" {label}  ")));
         }
-        match self.mode {
-            Mode::Run => {
-                items.push(("t", "튜토리얼", "튜토리얼"));
-                items.push(("q/Esc", "끝내기", "끝"));
-            }
-            Mode::Tutorial => {
-                items.push(("t/Esc", "대시보드로", "대시보드"));
-                items.push(("q", "끝내기", "끝"));
-            }
-        }
-        items
+        Line::from(spans)
     }
 
-    /// 아래쪽 키 안내 줄(메뉴). 폭이 모자라면 짧은 설명으로 바꾼다.
     fn draw_help(&self, frame: &mut Frame, area: Rect) {
-        let items = self.menu_items();
-        let busy = if self.mode == Mode::Tutorial || self.view == View::Data {
-            None // 튜토리얼과 데이터 보기에서는 대시보드 작업이 뒤에서 돌아도 표시하지 않는다
-        } else if self.measuring() {
-            Some("측정 중... ")
-        } else if !self.job.as_ref().is_none_or(|j| j.is_done()) {
-            Some("처리 중... ")
-        } else {
-            None
-        };
-        let build = |short: bool| {
-            let mut spans = vec![Span::raw(" ")];
-            if let Some(text) = busy {
-                spans.push(Span::styled(text, Style::new().fg(Color::Yellow)));
+        let mut lines = match (self.view, self.mode) {
+            (_, Mode::Tutorial) => vec![
+                "← 이전 단계    → / Enter / Space 다음 단계    t / Esc 대시보드",
+                "1~14 단계 선택 (두 자리 숫자는 1초 안에 이어서 누르세요.)",
+                "c 청구 한 건과 두 언어의 코드    x Rust 컴파일 에러와 Python 실행 결과",
+                "같은 키를 다시 누르면 설명만 남습니다. 단계를 옮겨도 설명부터 봅니다.",
+            ],
+            (View::Data, _) => vec![
+                "↑/↓ 또는 k/j 한 줄    PgUp/PgDn 한 화면    Space 다음 화면    Home/End 처음과 끝",
+                "g 줄 번호 입력    Enter 이동    Backspace 한 자리 지우기    Esc 입력 취소",
+                "f 전체, 지급, 반려, 정밀 심사, 오류 순으로 봅니다. 전체에서 네 번 누르면 오류만 보입니다.",
+                "c 청구 CLM00000009로 이동    v / Esc 대시보드",
+            ],
+            (View::Measure, _) => vec![
+                "b 측정 시작 (끝나면 다시 측정)    Tab 대시보드    t 튜토리얼    v 데이터 보기",
+                "스레드별 처리량은 대시보드에서 처리한 줄 수입니다. 측정 결과는 위쪽 막대에 나옵니다.",
+                "Esc 끝내기",
+            ],
+            (View::Dashboard, _) => vec![
+                "t 튜토리얼    v 데이터 보기    r 처리 후 다시 실행    Esc 끝내기",
+                "b 속도 측정 시작    Tab 측정 화면만 열기",
+                "v를 누른 뒤 전체에서 f를 네 번 누르면 오류만 보입니다.",
+                "bacon은 Rust 소스가 바뀌면 cargo check를 실행해 컴파일 오류를 찾습니다.",
+            ],
+        }.into_iter().map(Line::from).collect::<Vec<_>>();
+        if self.mode == Mode::Run && self.view == View::Dashboard {
+            if let Some(job) = &self.job {
+                let rate = job.progress.done() as f64 / job.elapsed();
+                lines.push(Line::from(format!("파일 읽기 포함 초당 {}건", comma(rate as u64))));
             }
-            for (i, (key, long, brief)) in items.iter().enumerate() {
-                if i > 0 {
-                    spans.push(Span::styled(" | ", Style::new().fg(Color::DarkGray)));
-                }
-                spans.push(Span::styled(*key, Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
-                spans.push(Span::styled(format!(" {}", if short { brief } else { long }), Style::new().fg(Color::Gray)));
+        }
+        lines.push(Line::from("q 끝내기    ? 도움말"));
+        let [keys, rest] = Layout::vertical([Constraint::Length(8), Constraint::Min(0)]).areas(area);
+        let block = Block::bordered().title(" 도움말 ");
+        frame.render_widget(Paragraph::new(lines).block(block).wrap(Wrap { trim: false }), keys);
+        if self.mode == Mode::Run && self.view == View::Dashboard {
+            let areas = Layout::vertical([Constraint::Length(7), Constraint::Length(7), Constraint::Length(7)]).split(rest);
+            for (area, guide) in areas.iter().zip([&DASH_READING, &DASH_RUNNING, &DASH_DONE]) {
+                self.draw_guide(frame, *area, guide);
             }
-            Line::from(spans)
-        };
-        let full = build(false);
-        let line = if full.width() <= area.width as usize { full } else { build(true) };
-        frame.render_widget(Paragraph::new(line), area);
+        } else if self.view == View::Measure {
+            let fallback = self.measure.as_ref().is_some_and(|m| {
+                m.lock().expect("잠금이 오염됨").method == Some(Method::SelfBench)
+            });
+            let [guide, _] = Layout::vertical([Constraint::Length(7), Constraint::Min(0)]).areas(rest);
+            self.draw_guide(frame, guide, if fallback { &MEASURE_FALLBACK } else { &MEASURE });
+        }
     }
 }
 
@@ -839,12 +780,43 @@ mod tests {
         App::new(mode, &opts)
     }
 
-    fn menu_width(a: &App, short: bool) -> usize {
-        a.menu_items()
-            .iter()
-            .map(|(k, long, brief)| Span::raw(format!(" | {} {}", k, if short { brief } else { long })).width())
-            .sum::<usize>()
-            + if a.mode == Mode::Run && a.view != View::Data { 12 } else { 1 } // 앞 공백과 "처리 중... " (튜토리얼, 데이터 보기에서는 안 보임)
+    #[test]
+    fn help_consumes_one_key_without_changing_view() {
+        let mut a = app(Mode::Run);
+        for keys in ["", "t4", "tv", "g98"] {
+            for key in keys.chars() {
+                a.on_key(KeyCode::Char(key), false);
+            }
+            a.on_key(KeyCode::Char('?'), false);
+            assert!(render(&a, 95, 45).contains("아무 키"));
+            a.on_key(KeyCode::Char('q'), false);
+            assert!(!a.help_open && !a.quit);
+        }
+        assert!(a.viewer.unwrap().typing());
+    }
+
+    #[test]
+    fn dashboard_and_measure_have_separate_panels() {
+        let mut a = app(Mode::Run);
+        for w in [95, 160] {
+            let screen = render(&a, w, 45);
+            assert_eq!(screen.matches('┌').count(), 3);
+            for title in ["이 앱이 하는 일", "상태별 건수와 지급 총액", "컴파일러 상태 (bacon)", "? 도움말"] {
+                assert!(screen.contains(title), "{screen}");
+            }
+        }
+        a.on_key(KeyCode::Tab, false);
+        assert!(render(&a, 95, 45).contains("스레드별 처리량"));
+    }
+
+    #[test]
+    fn tutorial_panels_toggle_and_switch() {
+        use Detail::*;
+        let mut a = app(Mode::Tutorial);
+        for (key, detail) in "c4ccxcxxc5".chars().zip([None, None, Code, None, Try, Code, Try, None, Code, None]) {
+            a.on_key(KeyCode::Char(key), false);
+            assert!(a.detail == detail);
+        }
     }
 
     #[test]
@@ -875,9 +847,9 @@ mod tests {
         a.on_key(KeyCode::Left, false);
         assert_eq!(a.step, 1);
         a.on_key(KeyCode::Char('x'), false);
-        assert!(a.show_try);
-        a.on_key(KeyCode::Right, false); // 단계를 옮기면 코드 화면으로
-        assert!(a.step == 2 && !a.show_try);
+        assert!(a.detail == Detail::Try);
+        a.on_key(KeyCode::Right, false); // 단계를 옮기면 설명으로
+        assert!(a.step == 2 && a.detail == Detail::None);
         a.on_key(KeyCode::Char('7'), false);
         assert_eq!(a.step, 7);
         a.on_key(KeyCode::Char('1'), false);
@@ -931,12 +903,16 @@ mod tests {
                     let last_word = text.split(' ').next_back().unwrap_or("");
                     assert!(screen.contains(last_word), "{}x{} {}단계 설명 끝 '{}'이 안 보임\n{}", w, h, step, last_word, screen);
                 }
+                assert!(!screen.contains("따라가기:"));
+                a.on_key(KeyCode::Char('c'), false);
+                let screen = render(&a, w, h);
+                assert!(screen.contains("따라가기:") && !screen.contains("줄 더"), "{screen}");
                 for line in crate::tutorial::track(&s.number) {
                     let tail: String = line.chars().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
                     assert!(screen.contains(tail.trim()), "{}x{} {}단계 따라가기 '{}'\n{}", w, h, step, tail, screen);
                 }
                 // 직접 해 보기: 에러 코드와 위치 줄, Python 출력의 마지막 줄이 보여야 한다
-                a.show_try = true;
+                a.on_key(KeyCode::Char('x'), false);
                 let screen = render(&a, w, h);
                 let (rust, _, python) = tryit(&s.number).expect("저장한 결과");
                 let code = rust.lines().find(|l| l.starts_with("error[")).expect("에러 줄");
@@ -946,7 +922,6 @@ mod tests {
                 let last = python.trim_end().lines().last().unwrap_or("");
                 let probe: String = last.chars().take(12).collect();
                 assert!(screen.contains(&probe), "{}x{} {}단계 Python 마지막 줄 '{}'\n{}", w, h, step, probe, screen);
-                a.show_try = false;
             }
         }
     }
@@ -960,9 +935,9 @@ mod tests {
             let mut a = app(Mode::Tutorial);
             for step in 0..=steps().len() {
                 a.go(step);
-                for x in [false, true] {
-                    a.show_try = x;
-                    let name = format!("{}/{}x{}-{:02}{}.txt", dir, w, h, step, if x { "-x" } else { "" });
+                for (detail, suffix) in [(Detail::None, ""), (Detail::Code, "-c"), (Detail::Try, "-x")] {
+                    a.detail = detail;
+                    let name = format!("{}/{}x{}-{:02}{}.txt", dir, w, h, step, suffix);
                     std::fs::write(name, render(&a, w, h)).expect("저장");
                 }
             }
@@ -971,25 +946,20 @@ mod tests {
 
     #[test]
     fn menu_fits_in_95_columns() {
-        // 발표 화면 왼쪽 칸이 95칸이다. 긴 설명이 넘치면 짧은 설명을 쓰는데, 둘 중 하나는 들어가야 한다.
-        for mode in [Mode::Run, Mode::Tutorial] {
-            for view in [View::Dashboard, View::Measure, View::Data] {
-                for step in [0, 1, 14] {
-                    let mut a = app(mode);
-                    a.view = view;
-                    a.step = step;
-                    assert!(menu_width(&a, false) <= 95 || menu_width(&a, true) <= 95);
-                }
+        for keys in ["", "t", "t4", "v", "vg"] {
+            let mut a = app(Mode::Run);
+            for key in keys.chars() {
+                a.on_key(KeyCode::Char(key), false);
+            }
+            let menu = a.menu();
+            assert!(menu.width() <= 95 && menu.to_string().contains("? 도움말"));
+            if keys == "t4" {
+                assert!(menu.to_string().contains("c 코드  x 직접 해 보기"));
             }
         }
-        let mut a = app(Mode::Tutorial);
-        a.step = 3;
-        assert!(menu_width(&a, false) <= 95, "튜토리얼 메뉴는 긴 설명으로 들어가야 함");
-        let a = app(Mode::Run);
-        assert!(menu_width(&a, false) <= 95, "대시보드 메뉴는 긴 설명으로 들어가야 함");
         let mut a = app(Mode::Run);
-        a.on_key(KeyCode::Char('v'), false);
-        assert!(menu_width(&a, false) <= 95, "데이터 보기 메뉴는 긴 설명으로 들어가야 함");
+        a.on_key(KeyCode::Tab, false);
+        assert!(a.menu().width() <= 95);
     }
 
     #[test]

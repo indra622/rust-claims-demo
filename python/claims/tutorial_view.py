@@ -3,7 +3,7 @@
 화면을 직접 그리지 않고 "어느 자리에 어떤 칸을, 어떤 줄로" 채울지만 계산한다(layout).
 그리기는 tui.py가 한다. 그래서 curses 없이도 테스트에서 칸이 넘치는지 확인할 수 있다.
 
-화면 (위에서 아래로): 설명과 Rust/Python 대비, 청구 한 건 따라가기, 코드 나란히 보기(왼쪽 Rust, 오른쪽 Python).
+설명과 Rust/Python 대비가 기본이다. c로 청구 한 건과 코드를 함께 본다.
 키 안내 줄은 tui.py가 그린다. 배치는 Rust 판과 같다.
 x를 누르면 코드 자리에 "직접 해 보기"가 나온다: 왼쪽 Rust 컴파일 에러, 오른쪽 Python 실행 결과(둘 다 저장한 실제 출력).
 """
@@ -254,7 +254,7 @@ def fit_title(long, short, w):
     return long if width(long) + 2 <= w else short
 
 
-def layout(step_no, show_try, top, height, cols):
+def layout(step_no, detail, top, height, cols):
     """튜토리얼 본문(제목 줄과 키 안내 줄 사이)의 칸 목록. top은 시작 줄, height는 쓸 수 있는 줄 수."""
     if step_no == 0 or step_no > len(STEPS):
         rows = contents_rows(cols - 2)
@@ -268,7 +268,9 @@ def layout(step_no, show_try, top, height, cols):
     title = f"{s.number}/{len(STEPS)} {s.title} ({LEVELS.get(s.level, s.level)})"
     panels.append(Panel(y, 0, len(explain) + 2, cols, title, "cyan", explain))
     y += len(explain) + 2
-    if not show_try:
+    if detail is None:
+        return panels
+    if detail == "code":
         tracked = track_rows(s, inner)
         title = fit_title(
             f"청구 한 건 따라가기: {TRACKED_ID} (실손, 185,300원), Python에서 실제로 나온 값",
@@ -280,7 +282,7 @@ def layout(step_no, show_try, top, height, cols):
     body_h = top + height - y
     left_w = cols // 2
     right_w = cols - left_w
-    if not show_try:
+    if detail == "code":
         columns = code_columns(s, left_w - 2, right_w - 2)
         for x, w, lang, color, rows in [(0, left_w, "rust", "red", columns[0]), (left_w, right_w, "python", "blue", columns[1])]:
             regions = snippet(s.number, lang)
@@ -304,7 +306,7 @@ def contents_rows(cols):
     rows = []
     intro = [
         "청구 처리기 코드에 실제로 쓰인 Rust 개념을 한 단계에 하나씩 봅니다. 같은 실수를 Python으로 하면 어떻게 되는지도 나란히 봅니다.",
-        "단계마다: 설명, Rust와 Python 대비(언제 알게 되나, 누가 막아 주나), 청구 한 건 따라가기, 코드 나란히 보기(왼쪽 Rust, 오른쪽 Python, ▶는 차이 나는 줄), x로 직접 해 보기.",
+        "단계에서 c를 누르면 청구 한 건과 두 언어의 코드가 나옵니다. x를 누르면 같은 실수의 결과가 나옵니다. 같은 키로 닫습니다.",
         "튜토리얼은 속도를 다루지 않습니다.",
         "따라가는 청구: CLM00000009 (시드 42 데이터 10번 줄, 실손, 185,300원, 서류 완료). 모든 단계에서 같은 청구를 봅니다.",
     ]

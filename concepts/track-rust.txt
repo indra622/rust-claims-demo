@@ -54,4 +54,4 @@ list가 사라진 뒤(drop) try_lock() 성공? true
 TerminalGuard도 같은 방식: run_app이 끝나면 drop이 불려 터미널을 되돌림
 == 14
 tracked_claim().review() -> Verdict::Approve -> 지급: 승인서는 review()에서만 나옴
-rust/src 의 #[test] 함수 29개: cd rust && cargo test
+rust/src 의 #[test] 함수 38개: cd rust && cargo test

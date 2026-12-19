@@ -1,4 +1,4 @@
-"""대시보드와 측정 화면 아래 안내 칸 문구가 발표 화면 왼쪽 칸(95칸)에서 잘리지 않는지 본다.
+"""도움말 안내 칸 문구가 발표 화면 왼쪽 칸(95칸)에서 잘리지 않는지 본다.
 
 안내 칸은 높이 7줄(테두리 빼면 5줄)이다. 줄마다 앞에 8칸 이름표("지금    ", "Rust    ")가 붙고
 단어 단위로 접힌다. Rust 판 문구(rust/src/guide.rs)와 Python 판 문구(claims/guide.py)를 같이 본다.
@@ -42,14 +42,14 @@ class GuideFitTest(unittest.TestCase):
                 self.assertLessEqual(rows_needed(texts), ROWS)
 
     def test_intro_same_in_both_and_fits(self):
-        """"이 앱이 하는 일" 칸: 두 판 문구가 같고, 95칸에서 11줄 안(최근 오류 칸을 줄이지 않는 한도)."""
+        """"이 앱이 하는 일" 칸: 두 판 문구가 같고, 95칸에서 5줄 안."""
         with open(os.path.join(ROOT, "rust", "src", "guide.rs"), encoding="utf-8") as f:
             src = f.read()
         body = re.search(r"pub const INTRO: \[\(&str, &str\); 4\] = \[(.*?)\n\];", src, re.S).group(1)
         rust = re.findall(r'\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)', body)
         self.assertEqual([tuple(x) for x in rust], [tuple(x) for x in guide.INTRO])
         rows = sum(len(word_wrap(text, INSIDE - 10)) for _, text in guide.INTRO)
-        self.assertLessEqual(rows, 11)
+        self.assertLessEqual(rows, 5)
 
 
 if __name__ == "__main__":

@@ -138,7 +138,8 @@ class LayoutTest(unittest.TestCase):
     def test_every_step_fits_95_and_160_columns(self):
         for cols, rows in ((95, 45), (160, 45)):
             for step in range(0, len(tv.STEPS) + 1):
-                panels = tv.layout(step, False, 1, rows - 2, cols)
+                self.assertEqual(len(tv.layout(step, None, 1, rows - 2, cols)), 1)
+                panels = tv.layout(step, "code", 1, rows - 2, cols)
                 self.assertEqual(sum(p.overflow for p in panels), 0, f"{cols}x{rows} {step}단계")
                 for p in panels:
                     self.assertLessEqual(len(p.rows), p.h - 2, f"{cols}x{rows} {step}단계 {p.title}")
@@ -150,7 +151,7 @@ class LayoutTest(unittest.TestCase):
                 if step == 0:
                     continue
                 s = tv.STEPS[step - 1]
-                panels = tv.layout(step, True, 1, rows - 2, cols)
+                panels = tv.layout(step, "try", 1, rows - 2, cols)
                 screen = self.flat(panels)
                 rust = t.tryit_text(s.number, "rust")
                 code = re.search(r"error\[E\d{4}\]", rust).group(0)

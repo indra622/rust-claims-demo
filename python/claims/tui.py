@@ -13,7 +13,7 @@ import threading
 import time
 import unicodedata
 
-from . import comma
+from . import bacon, comma
 from . import tutorial_view as tv
 from . import viewer as vw
 from .guide import DASH_DONE, DASH_READING, DASH_RUNNING, INTRO
@@ -21,7 +21,7 @@ from .parallel import Progress, run_parallel
 from .parse import data_lines, read_text
 
 # 색 번호
-CYAN, GREEN, YELLOW, MAGENTA, RED, BLUE, GRAY, TITLE, BAR = range(1, 10)
+CYAN, GREEN, YELLOW, MAGENTA, RED, BLUE, GRAY, TITLE = range(1, 9)
 
 
 def width(text):
@@ -95,7 +95,9 @@ class App:
         self.path = path
         self.threads = threads
         self.step = 0  # 0 = 목차, 1..14 = 개념 단계
-        self.show_try = False  # x를 눌러 "직접 해 보기"를 보고 있는지
+        self.detail = None
+        self.help_open = False
+        self.compiler = bacon.Compiler()
         self.digit = None  # (방금 누른 숫자, 시각). 1초 안에 숫자를 더 누르면 10~14단계로
         self.job = None
         self.saved_job = None  # 대시보드에서 t로 튜토리얼에 들어갈 때 맡겨 둔 대시보드 작업
@@ -105,7 +107,9 @@ class App:
 
     # ---- 키 입력 ---------------------------------------------------------
     def on_key(self, ch):
-        # q는 어디서나 끝내기.
+        if self.help_open or ch == ord("?"):
+            self.help_open = not self.help_open
+            return
         if ch == ord("q"):
             self.quit = True
             return
@@ -128,7 +132,7 @@ class App:
             self.job = Job(self.path, self.threads)
 
     def on_tutorial_key(self, ch):
-        """←/→ 또는 Enter로 이전/다음, 숫자 단계로, x 직접 해 보기, t/Esc 대시보드로."""
+        """←/→ 또는 Enter로 이전/다음, 숫자 단계로, c 코드, x 직접 해 보기, t/Esc 대시보드로."""
         last = len(tv.STEPS)
         if ch in (27, ord("t")):
             self.leave_tutorial()
@@ -139,14 +143,16 @@ class App:
                 self.go(self.step + 1)
         elif ch == curses.KEY_LEFT:
             self.go(max(0, self.step - 1))
+        elif ch == ord("c") and self.step:
+            self.detail = None if self.detail == "code" else "code"
         elif ch == ord("x") and self.has_try():
-            self.show_try = not self.show_try
+            self.detail = None if self.detail == "try" else "try"
         elif ord("0") <= ch <= ord("9"):
             self.on_digit(ch - ord("0"))
 
     def go(self, step):
         self.step = step
-        self.show_try = False
+        self.detail = None
 
     def has_try(self):
         """지금 단계에 "직접 해 보기"가 있는지. 없으면 x를 숨긴다."""
@@ -179,60 +185,43 @@ class App:
         if self.job is None:
             self.job = Job(self.path, self.threads)
         self.mode = "run"
-        self.show_try = False
-
-    def guide(self):
-        if self.job is not None and self.job.is_done():
-            return DASH_DONE
-        if self.job is not None and self.job.progress.total_lines > 0:
-            return DASH_RUNNING
-        return DASH_READING
+        self.detail = None
 
     # ---- 그리기 -----------------------------------------------------------
     def draw(self, scr):
         scr.erase()
         rows, cols = scr.getmaxyx()
-        if self.mode == "tutorial":
-            self.draw_title(scr, 0, cols)
-            for panel in tv.layout(self.step, self.show_try, 1, rows - 2, cols):
-                self.draw_panel(scr, panel)
-            self.draw_help(scr, rows - 1, cols)
-            scr.refresh()
-            return
-        if self.data_view:
-            self.draw_title(scr, 0, cols)
-            self.draw_data(scr, 1, rows - 2, cols)
-            self.draw_help(scr, rows - 1, cols)
-            scr.refresh()
-            return
-        guide_h, middle_h, gauge_h = 7, 8, 3
-        # 세로 40줄 이상이면 "이 앱이 하는 일" 칸. 최근 오류 칸(5줄 + 테두리)은 남긴다.
-        intro = intro_rows(cols) if rows >= 40 else []
-        intro_h = min(len(intro) + 2, rows - 1 - gauge_h - middle_h - guide_h - 1 - 7) if intro else 0
-        intro_h = intro_h if intro_h > 2 else 0
-        work_h = max(4, rows - 1 - gauge_h - middle_h - guide_h - 1 - intro_h)
-        y = 0
-        self.draw_title(scr, y, cols)
-        y += 1
-        self.draw_gauge(scr, y, cols)
-        y += gauge_h
-        if intro_h:
-            cyan = curses.color_pair(CYAN)
-            self.box(scr, y, 0, intro_h, cols, "이 앱이 하는 일", cyan)
-            for i, (label, text) in enumerate(intro[: intro_h - 2]):
-                self.put(scr, y + 1 + i, 1, label, cyan | curses.A_BOLD)
-                self.put(scr, y + 1 + i, 11, text, 0, cols - 12)
-            y += intro_h
-        left_w = cols * 42 // 100
-        self.draw_counts(scr, y, 0, middle_h, left_w)
-        self.draw_threads(scr, y, left_w, middle_h, cols - left_w)
-        y += middle_h
-        self.draw_work(scr, y, work_h, cols)
-        y += work_h
-        self.draw_guide(scr, y, guide_h, cols)
-        y += guide_h
-        self.draw_help(scr, y, cols)
+        self.draw_title(scr, 0, cols)
+        if self.help_open:
+            self.draw_help(scr, cols)
+            self.put(scr, rows - 1, 0, " 아무 키나 누르면 도움말을 닫습니다.")
+        else:
+            if self.mode == "tutorial":
+                for panel in tv.layout(self.step, self.detail, 1, rows - 2, cols):
+                    self.draw_panel(scr, panel)
+            elif self.data_view:
+                self.draw_data(scr, 1, rows - 2, cols)
+            else:
+                self.draw_dashboard(scr, cols)
+            self.draw_menu(scr, rows - 1, cols)
         scr.refresh()
+
+    def draw_dashboard(self, scr, cols):
+        intro = intro_rows(cols)
+        cyan = curses.color_pair(CYAN)
+        self.box(scr, 1, 0, len(intro) + 2, cols, "이 앱이 하는 일", cyan)
+        for i, (label, text) in enumerate(intro):
+            self.put(scr, 2 + i, 1, label, cyan | curses.A_BOLD)
+            self.put(scr, 2 + i, 11, text, 0, cols - 12)
+        y = len(intro) + 3
+        self.draw_counts(scr, y, 0, 7, cols)
+        lines, color = self.compiler.status()
+        attr = self.colors()[color]
+        self.box(scr, y + 7, 0, 5, cols, "컴파일러 상태 (bacon)", attr)
+        if len(lines) == 2:
+            lines = [lines[0], *tv.word_wrap(lines[1], cols - 2)]
+        for i, line in enumerate(lines[:3]):
+            self.put(scr, y + 8 + i, 1, line, attr if i == 0 else 0, cols - 2)
 
     def put(self, scr, y, x, text, attr=0, cols=None):
         rows, max_cols = scr.getmaxyx()
@@ -279,7 +268,6 @@ class App:
         }
 
     def draw_title(self, scr, y, cols):
-        # 지금 화면 이름을 경로보다 앞에 둔다. 경로가 길면 오른쪽이 잘리기 때문이다.
         if self.data_view:
             view = "데이터 보기"
         elif self.mode == "tutorial":
@@ -287,41 +275,20 @@ class App:
                 view = f"튜토리얼 {self.step}/{len(tv.STEPS)} {tv.STEPS[self.step - 1].title}"
             else:
                 view = "튜토리얼 목차"
-        else:
+        elif self.job is None:
             view = "대시보드"
-        text = f" Python 청구 처리기 [{view}] | {self.path} | 스레드 {self.threads}"
-        text = clip(text, cols)
-        self.put(scr, y, 0, text + " " * (cols - width(text)), curses.color_pair(TITLE) | curses.A_BOLD)
-
-    def draw_gauge(self, scr, y, cols):
-        self.box(scr, y, 0, 3, cols, "진행")
-        inner = cols - 2
-        if self.job is None:
-            ratio, label = 0.0, "아직 시작 전"
-        else:
+        elif self.job.output is None:
             p = self.job.progress
-            total, done, secs = p.total_lines, p.done(), self.job.elapsed()
-            rate = done / secs if secs > 0 else 0
-            ratio = done / total if total else 0.0
-            if self.job.output is None:
-                state = "파일 읽는 중" if total == 0 else "처리 중"
-            elif self.job.output[0] == "ok":
-                state = "완료"
-            else:
-                state = f"실패: {self.job.output[1]}"
-            label = f"{state} {comma(done)}/{comma(total)}줄  초당 {comma(int(rate))}건  경과 {secs:.2f}초"
-        label = clip(label, inner)
-        pad = (inner - width(label)) // 2
-        self.put(scr, y + 1, 1, " " * pad + label + " " * (inner - pad - width(label)))
-        filled = int(min(1.0, ratio) * inner)
-        if filled > 0:
-            try:
-                scr.chgat(y + 1, 1, filled, curses.color_pair(BAR))
-            except curses.error:
-                pass
+            view = f"처리 중 {p.done() * 100 // p.total_lines}%" if p.total_lines else "파일 읽는 중"
+        elif self.job.output[0] == "ok":
+            view = f"완료 {comma(self.job.progress.done())}줄 {self.job.elapsed():.2f}초"
+        else:
+            view = f"실패: {self.job.output[1]}"
+        self.put(scr, y, 0, " Python ", curses.color_pair(TITLE) | curses.A_BOLD)
+        self.put(scr, y, 8, f" 청구 처리기  {view}  |  스레드 {self.threads}  |  {self.path}", curses.A_BOLD)
 
     def draw_counts(self, scr, y, x, h, w):
-        self.box(scr, y, x, h, w, "상태별 건수")
+        self.box(scr, y, x, h, w, "상태별 건수와 지급 총액")
         p = self.job.progress if self.job else None
         rows = [
             ("지급", p.paid if p else 0, "건", GREEN),
@@ -336,43 +303,13 @@ class App:
             self.put(scr, y + 1 + i, x + 1, label + " " * (10 - width(label)), curses.color_pair(color), w - 2)
             self.put(scr, y + 1 + i, x + 11, f"{comma(n):>18}{unit}", 0, w - 12)
 
-    def draw_threads(self, scr, y, x, h, w):
-        self.box(scr, y, x, h, w, "스레드별 처리량")
-        if self.job is None:
-            return
-        p = self.job.progress
-        expected = max(1, -(-p.total_lines // max(1, len(p.per_thread))))
-        bar_w = max(4, w - 2 - 16)
-        rows = h - 2
-        counts = list(p.per_thread)
-        for i, done in enumerate(counts[:rows]):
-            if i == rows - 1 and len(counts) > rows:
-                self.put(scr, y + 1 + i, x + 1, f"... 외 {len(counts) - rows + 1}개 스레드")
-                break
-            filled = min(bar_w, round(done / expected * bar_w))
-            yy = y + 1 + i
-            self.put(scr, yy, x + 1, f"#{i + 1:<2} ")
-            self.put(scr, yy, x + 5, "█" * filled, curses.color_pair(GREEN))
-            self.put(scr, yy, x + 5 + filled, "░" * (bar_w - filled), curses.color_pair(GRAY))
-            self.put(scr, yy, x + 5 + bar_w, f" {comma(done):>9}", 0, w - 6 - bar_w)
-
-    def draw_work(self, scr, y, h, cols):
-        self.box(scr, y, 0, h, cols, "최근 오류")
-        lines = []
-        if self.job is not None:
-            with self.job.progress.lock:
-                lines = list(self.job.progress.recent)
-        for i, line in enumerate(lines[: h - 2]):
-            self.put(scr, y + 1 + i, 1, line, 0, cols - 2)
-
-    def draw_guide(self, scr, y, h, cols):
-        g = self.guide()
+    def draw_guide(self, scr, y, h, cols, g):
         cyan = curses.color_pair(CYAN)
         self.box(scr, y, 0, h, cols, f"안내: {g.title}", cyan)
         rows = [("지금    ", g.now, CYAN), ("Python  ", g.python, BLUE), ("Rust    ", g.rust, RED)]
         yy = y + 1
         for label, text, color in rows:
-            parts = wrap(text, cols - 2 - 8) or [""]
+            parts = tv.word_wrap(text, cols - 2 - 8) or [""]
             for j, part in enumerate(parts):
                 if yy >= y + h - 1:
                     return
@@ -418,53 +355,65 @@ class App:
                 yy += 1
 
     def menu_items(self):
-        """지금 화면에서 쓸 수 있는 키 목록: (키, 긴 설명, 짧은 설명). Python 판에는 속도 측정 화면이 없다."""
-        job_done = self.job is None or self.job.is_done()
-        items = []
         if self.data_view:
             if self.viewer.goto is not None:
-                return [("숫자", "줄 번호", "번호"), ("Enter", "가기", "가기"), ("Esc", "그만", "그만")]
-            return [("↑/↓ PgUp/PgDn", "이동", "이동"), ("g", "줄 번호로", "줄"), ("f", "걸러 보기", "거르기"),
-                    ("c", "튜토리얼 청구", "청구"), ("Esc", "대시보드", "뒤로"), ("q", "끝내기", "끝")]
-        if self.mode == "run":
-            if job_done:
-                items.append(("r", "다시 실행", "다시"))
-            items.append(("v", "데이터 보기", "데이터"))
-            items.append(("t", "튜토리얼", "튜토리얼"))
-            items.append(("q/Esc", "끝내기", "끝"))
-        else:
+                items = [("숫자", "줄 번호"), ("Enter", "가기"), ("Esc", "취소")]
+            else:
+                items = [("↑/↓", "이동"), ("g", "줄 번호"), ("f", "걸러 보기"), ("c", "청구"), ("Esc", "대시보드")]
+        elif self.mode == "tutorial":
+            items = [("←/→", "이전/다음"), ("1~14", "단계")]
+            if self.step:
+                items.append(("c", "코드 닫기" if self.detail == "code" else "코드"))
             if self.has_try():
-                items.append(("x", "코드로 돌아가기" if self.show_try else "직접 해 보기", "코드" if self.show_try else "해 보기"))
-            items.append(("←/→ 또는 Enter", "이전/다음", "이전/다음"))
-            items.append(("1~14", "단계로", "단계"))
-            items.append(("t/Esc", "대시보드로", "대시보드"))
-            items.append(("q", "끝내기", "끝"))
-        return items
+                items.append(("x", "직접 해 보기 닫기" if self.detail == "try" else "직접 해 보기"))
+            items.append(("t/Esc", "대시보드"))
+        else:
+            items = [("t", "튜토리얼"), ("v", "데이터")]
+        return items + [("?", "도움말"), ("q", "끝")]
 
-    def menu_text(self, cols):
-        """키 안내 줄을 (글자, 색 이름) 조각 목록으로. 폭이 모자라면 짧은 설명을 쓴다."""
-        busy = self.mode == "run" and not self.data_view and not (self.job is None or self.job.is_done())
-        for short in (False, True):
-            parts = [(" ", "gray")]
-            if busy:
-                parts.append(("처리 중... ", "yellow"))
-            for i, (key, long, brief) in enumerate(self.menu_items()):
-                if i:
-                    parts.append((" | ", "gray"))
-                parts.append((key, "key"))
-                parts.append((" " + (brief if short else long), "gray"))
-            if sum(width(t) for t, _ in parts) <= cols - 1:
-                break
+    def draw_help(self, scr, cols):
+        if self.mode == "tutorial":
+            lines = [
+                "← 이전 단계    → / Enter / Space 다음 단계    t / Esc 대시보드",
+                "1~14 단계 선택 (두 자리 숫자는 1초 안에 이어서 누르세요.)",
+                "c 청구 한 건과 두 언어의 코드    x Rust 컴파일 에러와 Python 실행 결과",
+                "같은 키를 다시 누르면 설명만 남습니다. 단계를 옮겨도 설명부터 봅니다.",
+            ]
+        elif self.data_view:
+            lines = [
+                "↑/↓ 또는 k/j 한 줄    PgUp/PgDn 한 화면    Space 다음 화면    Home/End 처음과 끝",
+                "g 줄 번호 입력    Enter 이동    Backspace 한 자리 지우기    Esc 입력 취소",
+                "f 전체, 지급, 반려, 정밀 심사, 오류 순으로 봅니다. 전체에서 네 번 누르면 오류만 보입니다.",
+                "c 청구 CLM00000009로 이동    v / Esc 대시보드",
+            ]
+        else:
+            lines = [
+                "t 튜토리얼    v 데이터 보기    r 처리 후 다시 실행    Esc 끝내기",
+                "v를 누른 뒤 전체에서 f를 네 번 누르면 오류만 보입니다.",
+                "bacon은 Rust 소스가 바뀌면 cargo check를 실행해 컴파일 오류를 찾습니다.",
+            ]
+            if self.job:
+                rate = self.job.progress.done() / max(self.job.elapsed(), 1e-9)
+                lines.append(f"파일 읽기 포함 초당 {comma(int(rate))}건")
+            for i, guide in enumerate((DASH_READING, DASH_RUNNING, DASH_DONE)):
+                self.draw_guide(scr, 8 + 7 * i, 7, cols, guide)
+        self.box(scr, 1, 0, 7, cols, "도움말")
+        for i, line in enumerate(lines + ["q 끝내기    ? 도움말"]):
+            self.put(scr, i + 2, 1, line, 0, cols - 2)
+
+    def menu_text(self):
+        parts = [(" ", "gray")]
+        for key, label in self.menu_items():
+            parts.extend([(key, "key"), (f" {label}  ", "gray")])
         return parts
 
-    def draw_help(self, scr, y, cols):
+    def draw_menu(self, scr, y, cols):
         colors = {
             "gray": curses.color_pair(GRAY),
-            "yellow": curses.color_pair(YELLOW),
             "key": curses.color_pair(YELLOW) | curses.A_BOLD,
         }
         x = 0
-        for text, color in self.menu_text(cols):
+        for text, color in self.menu_text():
             self.put(scr, y, x, text, colors[color])
             x += width(text)
 
@@ -498,8 +447,7 @@ def _main(scr, app):
     curses.init_pair(RED, curses.COLOR_RED, -1)
     curses.init_pair(BLUE, curses.COLOR_BLUE, -1)
     curses.init_pair(GRAY, curses.COLOR_WHITE, -1)
-    curses.init_pair(TITLE, curses.COLOR_BLACK, curses.COLOR_CYAN)
-    curses.init_pair(BAR, curses.COLOR_BLACK, curses.COLOR_GREEN)
+    curses.init_pair(TITLE, curses.COLOR_BLACK, curses.COLOR_YELLOW)
     curses.set_escdelay(25)  # Esc 한 번에 바로 반응하게 (기본은 1초 기다림)
     scr.timeout(50)
     while not app.quit:

@@ -40,7 +40,7 @@ const PYTHON_SOURCES: [(&str, &str); 5] = [
     ("python/claims/tui.py", include_str!("../../python/claims/tui.py")),
 ];
 /// 14단계의 테스트 수를 세려고 넣는 나머지 소스.
-const OTHER_SOURCES: [&str; 7] = [
+const OTHER_SOURCES: [&str; 9] = [
     include_str!("bacon.rs"),
     include_str!("bench_runner.rs"),
     include_str!("lib.rs"),
@@ -48,6 +48,8 @@ const OTHER_SOURCES: [&str; 7] = [
     include_str!("measure.rs"),
     include_str!("guide.rs"),
     include_str!("tutorial.rs"),
+    include_str!("tutorial_view.rs"),
+    include_str!("viewer.rs"),
 ];
 
 /// 저장한 직접 해 보기 결과: (단계 번호, Rust cargo check 출력, Python 실수 파일, Python 실행 출력).
