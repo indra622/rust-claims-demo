@@ -76,7 +76,7 @@ class Job:
             result = run_parallel(lines, threads, self.progress)
             self.output = ("ok", result, time.perf_counter() - t0)
         # [튜토리얼 08 끝]
-        except OSError as e:
+        except (OSError, UnicodeDecodeError) as e:
             self.output = ("err", f"{path}: {e}")
         self.finished_after = time.perf_counter() - self.started
 
@@ -129,6 +129,7 @@ class App:
                 self.viewer = vw.Viewer(self.path)
             self.data_view = True
         elif ch == ord("r") and (self.job is None or self.job.is_done()):
+            self.viewer = None
             self.job = Job(self.path, self.threads)
 
     def on_tutorial_key(self, ch):

@@ -150,7 +150,7 @@ class Viewer:
         try:
             self.lines = split_lines(read_text(path) if text is None else text)
             self.note = f"{comma(len(self.lines))}줄을 읽음 ({time.perf_counter() - t0:.2f}초)"
-        except OSError as e:
+        except (OSError, UnicodeDecodeError) as e:
             self.error = f"{path}: {e}"
             self.note = f"읽지 못함: {self.error}"
         self.kinds = None  # 전체 판정 결과 (bytearray). f를 처음 누를 때 만든다

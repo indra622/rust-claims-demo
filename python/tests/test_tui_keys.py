@@ -1,6 +1,10 @@
 """t / Esc / q 키 전환과 키 안내 줄 폭 (화면은 띄우지 않는다)."""
 
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from claims.tui import App, width
 
@@ -8,6 +12,40 @@ from claims.tui import App, width
 class TuiKeyTest(unittest.TestCase):
     def app(self, mode):
         return App(mode, "/없는/파일.csv", 2)
+
+    def test_rerun_reopens_data_view(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.csv"
+            path.write_text("h\nbad\n", encoding="utf-8")
+            a = App("run", str(path), 1)
+            for key in "vfv":
+                a.on_key(ord(key))
+            path.write_text("h\nCLM1,실손,100,2026-01-01,완료\n", encoding="utf-8")
+            a.on_key(ord("r"))
+            a.job.thread.join()
+            a.on_key(ord("v"))
+            self.assertEqual(a.job.progress.paid, 1)
+            self.assertEqual(a.viewer.shown(), 1)
+            self.assertTrue(a.viewer.lines[0].startswith("CLM1,"))
+
+    def test_invalid_utf8_reports_a_read_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.csv"
+            path.write_bytes(b"h\n\xff\n")
+            a = App("run", str(path), 1)
+            a.on_key(ord("r"))
+            a.job.thread.join()
+            self.assertTrue(a.job.is_done())
+            self.assertEqual(a.job.output[0], "err")
+            a.on_key(ord("v"))
+            self.assertIn("utf-8", a.viewer.error)
+            p = subprocess.run(
+                [sys.executable, "-I", str(Path(__file__).resolve().parents[1] / "app.py"), "bench", str(path)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p.returncode, 1)
+            self.assertIn("읽지 못함", p.stderr)
+            self.assertNotIn("Traceback", p.stderr)
 
     def test_t_and_esc_switch(self):
         a = self.app("run")

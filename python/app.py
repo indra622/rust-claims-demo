@@ -53,7 +53,7 @@ def bench(args):
     t0 = time.perf_counter()
     try:
         text = read_text(args["path"])
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"{args['path']}을(를) 읽지 못함: {e}", file=sys.stderr)
         return 1
     lines = data_lines(text)

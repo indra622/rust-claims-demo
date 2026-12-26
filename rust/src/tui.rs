@@ -236,6 +236,7 @@ impl App {
                 }
             }
             KeyCode::Char('r') if self.view == View::Dashboard && self.job.as_ref().is_none_or(|j| j.is_done()) => {
+                self.viewer = None;
                 self.job = Some(Job::spawn(self.path.clone(), self.threads));
             }
             _ => {}
@@ -960,6 +961,18 @@ mod tests {
         let mut a = app(Mode::Run);
         a.on_key(KeyCode::Tab, false);
         assert!(a.menu().width() <= 95);
+    }
+
+    #[test]
+    fn rerun_reopens_data_view_after_read_error() {
+        let mut a = app(Mode::Run);
+        a.on_key(KeyCode::Char('v'), false);
+        assert!(render(&a, 95, 45).contains("읽지 못함"));
+        a.on_key(KeyCode::Esc, false);
+        a.path = String::from("../concepts/sample.csv");
+        a.on_key(KeyCode::Char('r'), false);
+        a.on_key(KeyCode::Char('v'), false);
+        assert!(render(&a, 95, 45).contains("CLM00000001"));
     }
 
     #[test]
