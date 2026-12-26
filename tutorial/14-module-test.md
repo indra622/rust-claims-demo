@@ -41,7 +41,7 @@ Python 앱에서 실제로 나온 값:
 
 ```text
 review(claim) -> Approve: 승인서는 심사에서 나옴 (밖에서 만드는 것도 막지는 않음)
-python/tests/ 의 테스트 함수 37개: python3 -I -m unittest discover -s python/tests -t python
+python/tests/ 의 테스트 함수 39개: python3 -I -m unittest discover -s python/tests -t python
 ```
 <!-- /자동 -->
 
