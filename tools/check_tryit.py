@@ -14,7 +14,7 @@
    "비교: 숫자무시" 단계는 숫자를 #으로 바꾼 뒤 비교한다(실행마다 숫자가 다름).
 
 환경 변수: CARGO_TARGET_DIR (검사용 빌드 폴더. 없으면 임시 폴더 아래 tryit-target),
-           TRYIT_WORK (복사본을 둘 폴더. 없으면 임시 폴더)
+           TRYIT_WORK (임시 복사본을 만들 상위 폴더. 기본은 시스템 임시 폴더)
 """
 
 import os
@@ -34,9 +34,7 @@ LOCATION = re.compile(r"^\s*--> (\S+):(\d+):(\d+)")
 
 
 def copy_tree(work):
-    if os.path.exists(work):
-        shutil.rmtree(work)
-    ignore = shutil.ignore_patterns("target", ".bacon*", "__pycache__")
+    ignore = shutil.ignore_patterns("target", ".bacon*", "__pycache__", os.path.basename(work))
     shutil.copytree(os.path.join(ROOT, "rust"), os.path.join(work, "rust"), ignore=ignore)
     shutil.copytree(os.path.join(ROOT, "concepts"), os.path.join(work, "concepts"), ignore=ignore)
     shutil.copytree(os.path.join(ROOT, "python", "claims"), os.path.join(work, "python", "claims"), ignore=ignore)
@@ -140,7 +138,8 @@ def main(argv):
     update = "--update" in argv
     only = [a for a in argv if a != "--update"]
     tmp = tempfile.gettempdir()
-    work = os.environ.get("TRYIT_WORK") or os.path.join(tmp, "claims-tryit-work")
+    parent = os.environ.get("TRYIT_WORK") or tmp
+    os.makedirs(parent, exist_ok=True)
     target = os.environ.get("CARGO_TARGET_DIR") or os.path.join(tmp, "claims-tryit-target")
     failed = 0
     for step in load_steps(ROOT):
@@ -149,7 +148,8 @@ def main(argv):
         tag = f"[{step.number}] {step.title}"
         if step.rust_mistake is not None:
             path = os.path.join(ROOT, "concepts", "tryit", f"{step.number}-rust.txt")
-            text, code, where, err = rust_output(step, work, target)
+            with tempfile.TemporaryDirectory(dir=parent, prefix="claims-tryit-") as work:
+                text, code, where, err = rust_output(step, work, target)
             if err:
                 print(f"{tag} Rust: 실패: {err}")
                 failed += 1

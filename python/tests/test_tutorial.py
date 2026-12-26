@@ -121,6 +121,26 @@ class StepsTest(unittest.TestCase):
 
 
 class DocsTest(unittest.TestCase):
+    def test_tryit_keeps_existing_files_when_cargo_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = os.path.join(folder, "work")
+            os.mkdir(work)
+            marker = os.path.join(work, "keep.txt")
+            with open(marker, "w", encoding="utf-8") as f:
+                f.write("keep")
+            cargo = os.path.join(folder, "cargo")
+            with open(cargo, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\nexit 1\n")
+            os.chmod(cargo, 0o700)
+            p = subprocess.run(
+                [sys.executable, "-I", os.path.join(ROOT, "tools", "check_tryit.py"), "04"],
+                env=dict(os.environ, TRYIT_WORK=work, PATH=folder),
+                capture_output=True, text=True,
+            )
+            self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+            self.assertIn("Rust: 실패", p.stdout)
+            self.assertEqual(os.listdir(work), ["keep.txt"])
+
     def test_tutorial_docs_match_source(self):
         """tutorial/*.md의 자동 칸(코드, 값, 출력)이 지금 소스와 같아야 한다."""
         p = subprocess.run(
